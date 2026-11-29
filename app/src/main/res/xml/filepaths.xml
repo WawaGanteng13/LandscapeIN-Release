@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- G3: jalur FileProvider untuk berbagi PDF proposal (content://). -->
+<!-- R4: jalur cache untuk berbagi PNG hasil render (content://). -->
+<paths>
+    <cache-path name="proposal_cache" path="proposals/" />
+    <cache-path name="render_cache" path="renders/" />
+    <external-files-path name="proposal_docs" path="Documents/" />
+</paths>

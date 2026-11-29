@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="80dp"
+    android:viewportWidth="120"
+    android:viewportHeight="80">
+    <!-- Arachis pintoi (Kacang Hias Kuning) ground cover patch with yellow flowers -->
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M15,45 C25,25 45,35 60,30 C75,25 95,30 105,45 C115,60 95,75 60,75 C25,75 5,60 15,45 Z" />
+    <path
+        android:fillColor="#40916C"
+        android:pathData="M25,50 C35,35 55,40 70,35 C85,32 95,42 98,52 C90,68 70,70 50,70 C30,70 18,62 25,50 Z" />
+    <path
+        android:fillColor="#52B788"
+        android:pathData="M35,42 C45,32 60,36 75,34 C85,36 88,48 85,58 C72,64 55,65 42,62 C32,58 28,48 35,42 Z" />
+    <!-- Yellow Butter Flowers -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M40,42 C38,38 42,35 45,38 C48,35 52,38 50,42 C52,45 48,48 45,46 C42,48 38,45 40,42 Z" />
+    <path
+        android:fillColor="#F48C06"
+        android:pathData="M43,41 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 Z" />
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M70,40 C68,36 72,33 75,36 C78,33 82,36 80,40 C82,43 78,46 75,44 C72,46 68,43 70,40 Z" />
+    <path
+        android:fillColor="#F48C06"
+        android:pathData="M73,39 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 Z" />
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M56,54 C54,50 58,47 61,50 C64,47 68,50 66,54 C68,57 64,60 61,58 C58,60 54,57 56,54 Z" />
+    <path
+        android:fillColor="#F48C06"
+        android:pathData="M59,53 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 Z" />
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M86,52 C84,49 87,46 90,48 C93,46 96,49 94,52 C96,55 93,57 90,56 C87,57 84,55 86,52 Z" />
+    <path
+        android:fillColor="#F48C06"
+        android:pathData="M88,52 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 Z" />
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M26,55 C24,52 27,49 30,51 C33,49 36,52 34,55 C36,58 33,60 30,59 C27,60 24,58 26,55 Z" />
+    <path
+        android:fillColor="#F48C06"
+        android:pathData="M28,55 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 Z" />
+</vector>

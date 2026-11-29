@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="90dp"
+    android:height="120dp"
+    android:viewportWidth="90"
+    android:viewportHeight="120">
+    <!-- Pucuk Merah (Syzygium myrtifolium) Conical Shrub -->
+    <!-- Base Green Shrub Body -->
+    <path
+        android:fillColor="#1B4332"
+        android:pathData="M45,15 C20,40 12,85 20,110 C25,116 65,116 70,110 C78,85 70,40 45,15 Z" />
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M45,22 C26,45 20,85 26,105 C32,110 58,110 64,105 C70,85 64,45 45,22 Z" />
+    <path
+        android:fillColor="#40916C"
+        android:pathData="M45,28 C32,48 28,80 32,98 C36,102 54,102 58,98 C62,80 58,48 45,28 Z" />
+    <!-- Bright Red-Orange Young Shoots at Top & Edges -->
+    <path
+        android:fillColor="#D90429"
+        android:pathData="M45,10 C40,25 35,38 45,45 C55,38 50,25 45,10 Z" />
+    <path
+        android:fillColor="#EF233C"
+        android:pathData="M45,12 C42,22 38,32 45,38 C52,32 48,22 45,12 Z" />
+    <path
+        android:fillColor="#D90429"
+        android:pathData="M24,45 C20,40 18,52 25,56 C28,52 26,48 24,45 Z" />
+    <path
+        android:fillColor="#D90429"
+        android:pathData="M66,45 C70,40 72,52 65,56 C62,52 64,48 66,45 Z" />
+    <path
+        android:fillColor="#EF233C"
+        android:pathData="M20,65 C16,60 14,70 22,74 C25,70 23,66 20,65 Z" />
+    <path
+        android:fillColor="#EF233C"
+        android:pathData="M70,65 C74,60 76,70 68,74 C65,70 67,66 70,65 Z" />
+    <path
+        android:fillColor="#FF758F"
+        android:pathData="M45,14 C43,20 42,25 45,28 C48,25 47,20 45,14 Z" />
+</vector>

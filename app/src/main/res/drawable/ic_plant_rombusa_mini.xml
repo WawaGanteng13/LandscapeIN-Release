@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="90dp"
+    android:height="80dp"
+    android:viewportWidth="90"
+    android:viewportHeight="80">
+    <!-- Rombusa Mini (Tabernaemontana corymbosa) Compact Shrub with White Star Flowers -->
+    <path
+        android:fillColor="#1B4332"
+        android:pathData="M15,50 C12,30 35,20 50,22 C70,18 80,32 78,50 C76,65 65,72 45,72 C25,72 18,65 15,50 Z" />
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M20,48 C22,32 40,25 52,26 C66,24 74,34 72,48 C70,60 60,66 45,66 C30,66 22,60 20,48 Z" />
+    <path
+        android:fillColor="#40916C"
+        android:pathData="M28,45 C30,35 42,30 52,32 C60,30 65,38 64,48 C62,56 55,60 45,60 C35,60 28,55 28,45 Z" />
+    <!-- White Star Flowers -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M35,35 L33,30 L38,32 L42,28 L40,33 L45,35 L40,37 L42,42 L38,38 L33,40 Z" />
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M36,35 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M55,38 L53,33 L58,35 L62,31 L60,36 L65,38 L60,40 L62,45 L58,41 L53,43 Z" />
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M56,38 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,50 L43,45 L48,47 L52,43 L50,48 L55,50 L50,52 L52,57 L48,53 L43,55 Z" />
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M46,50 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M26,52 L24,47 L29,49 L33,45 L31,50 L36,52 L31,54 L33,59 L29,55 L24,57 Z" />
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M27,52 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 Z" />
+</vector>

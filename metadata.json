@@ -1,0 +1,6 @@
+{
+  "name": "SNS Landscape",
+  "description": "Visualisasi lanskap 2.5D, proyeksi AR foto lahan, kalkulasi kebutuhan tanaman dan instant quotation SNS Nursery",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

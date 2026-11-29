@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  LandscapeIN — ekstraksi data (API 31+). Cloud backup + device transfer
+  memakai daftar sama: DataStore, render, sesi, database Room.
+  Cache (renders, sns_site_captures) dan no_backup tidak ikut.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="datastore/sns_settings.preferences_pb" />
+        <include domain="file" path="render/" />
+        <include domain="file" path="session/" />
+        <include domain="database" path="sns_landscape.db" />
+        <exclude domain="database" path="sns_landscape.db-wal" />
+        <exclude domain="database" path="sns_landscape.db-shm" />
+        <exclude domain="database" path="sns_landscape.db-journal" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="datastore/sns_settings.preferences_pb" />
+        <include domain="file" path="render/" />
+        <include domain="file" path="session/" />
+        <include domain="database" path="sns_landscape.db" />
+        <exclude domain="database" path="sns_landscape.db-wal" />
+        <exclude domain="database" path="sns_landscape.db-shm" />
+        <exclude domain="database" path="sns_landscape.db-journal" />
+    </device-transfer>
+</data-extraction-rules>

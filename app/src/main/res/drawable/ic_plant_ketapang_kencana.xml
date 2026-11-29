@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="140dp"
+    android:height="180dp"
+    android:viewportWidth="140"
+    android:viewportHeight="180">
+    <!-- Ketapang Kencana (Terminalia mantaly) Architectural Pagoda Tiered Canopy -->
+    <!-- Trunk -->
+    <path
+        android:fillColor="#5A4A3A"
+        android:pathData="M67,175 L73,175 L72,40 L68,40 Z" />
+    <path
+        android:fillColor="#453629"
+        android:pathData="M69,175 L73,175 L72,60 L70,60 Z" />
+    <!-- Tier 4 (Top Canopy) -->
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M48,32 C48,22 92,22 92,32 C95,38 85,42 70,42 C55,42 45,38 48,32 Z" />
+    <path
+        android:fillColor="#52B788"
+        android:pathData="M52,30 C55,24 85,24 88,30 C88,34 78,38 70,38 C62,38 52,35 52,30 Z" />
+    <!-- Branches Tier 3 -->
+    <path
+        android:strokeColor="#5A4A3A"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M70,65 L35,62 M70,65 L105,62" />
+    <!-- Tier 3 Foliage -->
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M28,62 C28,48 112,48 112,62 C115,70 98,76 70,76 C42,76 25,70 28,62 Z" />
+    <path
+        android:fillColor="#40916C"
+        android:pathData="M34,60 C36,52 104,52 106,60 C106,66 92,72 70,72 C48,72 34,66 34,60 Z" />
+    <!-- Branches Tier 2 -->
+    <path
+        android:strokeColor="#5A4A3A"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M70,98 L20,95 M70,98 L120,95" />
+    <!-- Tier 2 Foliage -->
+    <path
+        android:fillColor="#1B4332"
+        android:pathData="M15,96 C15,80 125,80 125,96 C128,105 105,112 70,112 C35,112 12,105 15,96 Z" />
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M22,94 C26,84 114,84 118,94 C116,102 100,108 70,108 C40,108 22,102 22,94 Z" />
+    <!-- Branches Tier 1 (Lowest broad tier) -->
+    <path
+        android:strokeColor="#5A4A3A"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M70,132 L12,128 M70,132 L128,128" />
+    <!-- Tier 1 Foliage -->
+    <path
+        android:fillColor="#1B4332"
+        android:pathData="M8,128 C8,110 132,110 132,128 C135,138 110,146 70,146 C30,146 5,138 8,128 Z" />
+    <path
+        android:fillColor="#40916C"
+        android:pathData="M16,125 C20,114 120,114 124,125 C122,133 102,141 70,141 C38,141 18,133 16,125 Z" />
+</vector>

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="170dp"
+    android:viewportWidth="120"
+    android:viewportHeight="170">
+    <!-- Palem Merah (Cyrtostachys renda) Red Sealing Wax Palm -->
+    <!-- Red Stems / Sheaths -->
+    <path
+        android:fillColor="#C1121F"
+        android:pathData="M52,165 L57,165 L59,100 L54,100 Z" />
+    <path
+        android:fillColor="#E63946"
+        android:pathData="M59,165 L64,165 L63,95 L58,95 Z" />
+    <path
+        android:fillColor="#C1121F"
+        android:pathData="M65,165 L70,165 L68,105 L63,105 Z" />
+    <!-- Graceful Arching Green Palm Fronds -->
+    <path
+        android:strokeColor="#2D6A4F"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M56,100 C50,60 25,35 5,38" />
+    <path
+        android:strokeColor="#40916C"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M60,95 C55,50 45,25 25,18" />
+    <path
+        android:strokeColor="#52B788"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M61,95 C60,45 65,15 62,8" />
+    <path
+        android:strokeColor="#40916C"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M62,95 C70,50 85,25 102,18" />
+    <path
+        android:strokeColor="#2D6A4F"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M65,100 C75,60 100,40 116,42" />
+    <!-- Feather leaflets -->
+    <path
+        android:strokeColor="#52B788"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M48,65 L38,58 M40,55 L30,48 M32,45 L22,38 M20,38 L12,32 M55,55 L45,46 M50,42 L40,32 M42,30 L32,20 M61,50 L52,42 M61,38 L52,30 M61,25 L52,18 M65,55 L75,46 M72,42 L82,32 M80,30 L90,20 M70,65 L80,58 M78,55 L88,48 M88,45 L98,38 M98,38 L108,32" />
+</vector>

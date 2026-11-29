@@ -1,0 +1,66 @@
+[
+  {
+    "id": "minimalis",
+    "namaIndonesia": "Minimalis",
+    "promptRenderInggris": "Photorealistic ultrarealistic architectural garden visualization, preserve the exact plot geometry, boundaries, pathways and camera perspective of the source yard photo. Restyle planting as a minimalist tropical garden: flat low groundcover lawn, one sculptural tiered-canopy tree, one crisp hedge line, single warm garden uplight. Clean concrete edges, bright natural daylight, ultra-detailed foliage, no people, no text, no watermark.",
+    "paletTanamanIds": ["sns-gc-001", "sns-tr-001", "sns-sh-001", "sns-hd-001"],
+    "biayaMinPerM2Idr": 250000,
+    "biayaMaksPerM2Idr": 450000
+  },
+  {
+    "id": "zen_jepang",
+    "namaIndonesia": "Zen Jepang",
+    "promptRenderInggris": "Photorealistic ultrarealistic Japanese zen garden render, preserve the exact plot geometry, walls, stepping path alignment and camera perspective of the source yard photo. Raked pale gravel with wavy rake lines, one gnarled old trunk as focal point, dark stepping stones in a staggered line, soft garden spotlights, edging tufts of dark arching grass. Overcast soft daylight, calm, ultra-detailed stone texture, no people, no text, no watermark.",
+    "paletTanamanIds": ["sns-pl-001", "sns-hd-002", "sns-hd-003", "sns-hd-001", "sns-sh-003", "ext-sp-005"],
+    "biayaMinPerM2Idr": 350000,
+    "biayaMaksPerM2Idr": 600000
+  },
+  {
+    "id": "tropis_bali",
+    "namaIndonesia": "Tropis Bali",
+    "promptRenderInggris": "Photorealistic ultrarealistic Balinese resort garden render, preserve the exact plot geometry, boundaries and camera perspective of the source yard photo. Lush short-grass carpet, tall colorful palms at the corners, fragrant flowering cluster, white-blooming border shrubs, dark edging grass along the path, hidden warm garden uplights. Humid golden-hour glow, layered tropical foliage, no people, no text, no watermark.",
+    "paletTanamanIds": ["sns-gc-002", "sns-pl-002", "sns-pl-001", "sns-sh-002", "sns-hd-001", "ext-sp-005"],
+    "biayaMinPerM2Idr": 300000,
+    "biayaMaksPerM2Idr": 550000
+  },
+  {
+    "id": "jungle",
+    "namaIndonesia": "Jungle",
+    "promptRenderInggris": "Photorealistic ultrarealistic dense urban jungle garden render, preserve the exact plot geometry, walls and camera perspective of the source yard photo. Overlapping layers of tall palms, glossy shrubs, white-blooming mounds, striped arching ribbons, dark grass floor clumps beside bright carpet patches, foliage slightly overgrowing the edges. Dappled daylight through leaves, rich greens, high detail, no people, no text, no watermark.",
+    "paletTanamanIds": ["sns-pl-002", "sns-sh-001", "sns-sh-002", "sns-sh-003", "sns-gc-002", "ext-sp-005"],
+    "biayaMinPerM2Idr": 200000,
+    "biayaMaksPerM2Idr": 400000
+  },
+  {
+    "id": "mediterania",
+    "namaIndonesia": "Mediterania",
+    "promptRenderInggris": "Photorealistic ultrarealistic Mediterranean garden render, preserve the exact plot geometry, boundaries and camera perspective of the source yard photo. Golden flowering tree as focal point, drought-tolerant flowering groundcover, clipped shrub accents, pale gravel mulch beds. Hot dry-season sunlight, dusty warm tones, crisp shadows, no people, no text, no watermark.",
+    "paletTanamanIds": ["sns-tr-002", "sns-gc-001", "sns-sh-001", "sns-hd-002"],
+    "biayaMinPerM2Idr": 275000,
+    "biayaMaksPerM2Idr": 500000
+  },
+  {
+    "id": "modern_villa",
+    "namaIndonesia": "Modern Villa",
+    "promptRenderInggris": "Photorealistic ultrarealistic modern villa landscape render, preserve the exact plot geometry, facade lines, driveway edges and camera perspective of the source yard photo. Geometric grass panels edged with dark grass lines, symmetrical tiered-canopy trees, razor-trimmed hedges, fragrant flowering cluster flanking the entry, stone stepping slabs, recessed warm wall washers. Blue-hour evening light with landscape lighting on, luxurious, ultra-detailed, no people, no text, no watermark.",
+    "paletTanamanIds": ["sns-gc-002", "sns-tr-001", "sns-sh-001", "sns-hd-001", "sns-hd-003", "ext-sp-005", "sns-pl-001"],
+    "biayaMinPerM2Idr": 400000,
+    "biayaMaksPerM2Idr": 750000
+  },
+  {
+    "id": "kering_xeric",
+    "namaIndonesia": "Kering Xeric",
+    "promptRenderInggris": "Photorealistic ultrarealistic xeric drought-tolerant garden render, preserve the exact plot geometry, boundaries and camera perspective of the source yard photo. Flowering tree, sparse flowering groundcover patches, wide pale gravel fields, stepping stones, single warm garden spotlight. Harsh midday sun, water-wise, minimalist desert-tropical mix, no people, no text, no watermark.",
+    "paletTanamanIds": ["sns-tr-002", "sns-gc-001", "sns-hd-002", "sns-hd-003", "sns-hd-001"],
+    "biayaMinPerM2Idr": 150000,
+    "biayaMaksPerM2Idr": 300000
+  },
+  {
+    "id": "kampung_asri",
+    "namaIndonesia": "Kampung Asri",
+    "promptRenderInggris": "Photorealistic ultrarealistic lush Indonesian village courtyard garden render, preserve the exact plot geometry, house walls and camera perspective of the source yard photo. Flowering golden tree, beloved village flowering tree near the terrace, yellow-flowering carpet, friendly shrubs and white-blooming bushes, dark edging grass along the terrace path, pale gravel sweep near the terrace. Soft morning light, nostalgic, lived-in, ultra-detailed, no people, no text, no watermark.",
+    "paletTanamanIds": ["sns-gc-001", "sns-tr-002", "sns-sh-001", "sns-sh-002", "sns-hd-002", "ext-sp-005", "sns-pl-001"],
+    "biayaMinPerM2Idr": 125000,
+    "biayaMaksPerM2Idr": 250000
+  }
+]

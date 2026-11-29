@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="80dp"
+    android:viewportWidth="120"
+    android:viewportHeight="80">
+    <!-- Rumput Gajah Mini (Axonopus compressus) compact lush lawn patch -->
+    <path
+        android:fillColor="#1E5E3A"
+        android:pathData="M10,48 C20,32 50,30 65,32 C85,28 105,38 112,50 C118,65 98,75 60,76 C20,76 4,64 10,48 Z" />
+    <path
+        android:fillColor="#2D8A4E"
+        android:pathData="M18,52 C28,38 52,36 68,37 C88,34 100,42 105,52 C108,62 88,71 58,72 C28,72 14,62 18,52 Z" />
+    <path
+        android:fillColor="#48B76E"
+        android:pathData="M25,55 C35,42 55,41 72,42 C85,40 92,46 96,55 C98,62 82,67 56,68 C30,68 22,62 25,55 Z" />
+    <!-- Fine Grass Blades -->
+    <path
+        android:strokeColor="#7AD499"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:pathData="M35,50 L32,40 M42,48 L44,38 M55,52 L53,39 M65,49 L68,39 M78,50 L77,41 M88,52 L91,42 M48,56 L46,47 M60,58 L62,49 M72,57 L70,48" />
+</vector>

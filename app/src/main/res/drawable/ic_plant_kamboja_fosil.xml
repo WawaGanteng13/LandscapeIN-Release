@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="130dp"
+    android:height="150dp"
+    android:viewportWidth="130"
+    android:viewportHeight="150">
+    <!-- Kamboja Fosil (Plumeria Rubra) Sculptural Bonsai Trunk & Blossoms -->
+    <!-- Weathered Gnarled Trunk -->
+    <path
+        android:fillColor="#6C584C"
+        android:pathData="M58,145 C54,120 48,100 52,85 C55,75 42,65 35,55 L42,52 C50,60 60,68 58,78 C65,70 75,60 85,45 L92,48 C82,65 72,75 66,88 C68,102 74,122 72,145 Z" />
+    <path
+        android:fillColor="#A98467"
+        android:pathData="M60,140 C57,118 52,98 56,86 C58,78 50,70 42,60 L45,58 C53,68 62,74 61,84 C68,76 77,66 86,52 L89,54 C80,68 70,78 65,90 C67,104 71,122 69,140 Z" />
+    <!-- Thick Succulent Tropical Leaves Clusters -->
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M25,50 C15,40 18,28 32,32 C38,34 36,44 25,50 Z" />
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M38,42 C34,28 44,20 52,28 C56,34 48,42 38,42 Z" />
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M88,42 C85,26 100,22 106,32 C108,38 98,46 88,42 Z" />
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M98,52 C108,42 120,50 115,62 C110,68 102,62 98,52 Z" />
+    <!-- White-Yellow Frangipani Flowers -->
+    <path
+        android:fillColor="#FDF0D5"
+        android:pathData="M30,35 C27,30 33,26 36,29 C40,26 43,30 40,35 C43,39 38,43 35,40 C32,43 27,39 30,35 Z" />
+    <path
+        android:fillColor="#F4A261"
+        android:pathData="M32.5,35 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0 Z" />
+    <path
+        android:fillColor="#FDF0D5"
+        android:pathData="M95,38 C92,33 98,29 101,32 C105,29 108,33 105,38 C108,42 103,46 100,43 C97,46 92,42 95,38 Z" />
+    <path
+        android:fillColor="#F4A261"
+        android:pathData="M97.5,38 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0 Z" />
+    <path
+        android:fillColor="#FDF0D5"
+        android:pathData="M62,48 C59,44 64,40 67,43 C70,40 74,44 71,48 C74,52 69,55 67,52 C64,55 60,52 62,48 Z" />
+    <path
+        android:fillColor="#F4A261"
+        android:pathData="M64.3,47.5 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 Z" />
+</vector>

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LandscapeIN - Pitch Deck</title>
+<style>
+  :root{
+    --hijau:#1e4d2b;
+    --hijau-tua:#14351e;
+    --krem:#f6f1e7;
+    --kertas:#fffdf7;
+    --aksen:#c2682a;
+    --tinta:#232a20;
+    --garis:#d8cfba;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:#101510;
+    font-family:"Segoe UI",-apple-system,Helvetica,Arial,sans-serif;
+    color:var(--tinta);
+    display:flex;align-items:center;justify-content:center;
+    min-height:100vh;
+  }
+  .serif{font-family:Georgia,"Times New Roman",serif}
+  .deck{width:min(1280px,100vw);aspect-ratio:16/9;max-height:100vh;position:relative;overflow:hidden;background:var(--krem)}
+  .slide{position:absolute;inset:0;padding:64px 72px;display:none;background:var(--krem)}
+  .slide.aktif{display:block}
+  .slide.gelap{background:var(--hijau-tua);color:var(--krem)}
+  .slide.gelap .sub{color:#cfe0cd}
+  .kicker{font-size:15px;letter-spacing:3px;font-weight:700;color:var(--aksen);margin-bottom:14px}
+  .slide.gelap .kicker{color:#e8a869}
+  h1{font-size:64px;line-height:1.05;font-weight:700}
+  h2{font-size:44px;line-height:1.1;font-weight:700;margin-bottom:8px}
+  .sub{font-size:19px;color:#4c554a;margin-top:10px;max-width:60ch}
+  .badge{display:inline-block;font-size:14px;font-weight:700;border:1.5px solid currentColor;padding:6px 14px;border-radius:999px;margin-bottom:18px}
+  .dua{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center;height:100%}
+  .angka-besar{font-size:120px;font-weight:700;color:var(--hijau);line-height:1}
+  .slide.gelap .angka-besar{color:var(--krem)}
+  .nav{position:absolute;bottom:22px;right:32px;display:flex;gap:10px;align-items:center;z-index:5}
+  .nav button{
+    width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(0,0,0,.25);
+    background:transparent;font-size:18px;cursor:pointer;color:inherit;
+  }
+  .slide.gelap ~ .nav button{border-color:rgba(255,255,255,.4)}
+  .nomor{position:absolute;bottom:30px;left:72px;font-size:14px;letter-spacing:2px;opacity:.6}
+  .baris{border-top:1px solid var(--garis);padding:16px 0;display:flex;gap:18px;align-items:baseline}
+  .baris .n{font-family:Georgia,serif;font-size:28px;font-weight:700;color:var(--aksen);min-width:52px}
+  .baris .t{font-size:19px}
+  .baris .t b{display:block;font-size:21px}
+  ul.bersih{list-style:none;margin-top:6px}
+  ul.bersih li{font-size:19px;padding:9px 0 9px 30px;position:relative}
+  ul.bersih li::before{content:"";position:absolute;left:4px;top:17px;width:10px;height:10px;border-radius:50%;background:var(--aksen)}
+  table.banding{width:100%;border-collapse:collapse;font-size:17px;margin-top:18px}
+  table.banding th,table.banding td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--garis)}
+  table.banding th{font-size:14px;letter-spacing:2px;color:var(--aksen)}
+  table.banding td.ya{font-weight:700;color:var(--hijau)}
+  .batang{margin:14px 0}
+  .batang .label{font-size:16px;font-weight:700;display:flex;justify-content:space-between;margin-bottom:6px}
+  .batang .rel{height:26px;background:#e4dac4;border-radius:13px;overflow:hidden}
+  .batang .isi{height:100%;background:var(--hijau);border-radius:13px}
+  .batang.kami .isi{background:var(--aksen)}
+  .catatan{font-size:14px;opacity:.65;margin-top:14px}
+  .tandai{background:#fdf3d8;padding:2px 8px;border-radius:6px;font-weight:700;white-space:nowrap}
+  .hp{
+    width:262px;height:540px;background:#0f150f;border-radius:38px;padding:12px;margin:0 auto;
+    box-shadow:0 24px 60px rgba(0,0,0,.35);
+  }
+  .hp .layar{background:var(--kertas);border-radius:28px;height:100%;padding:14px 12px;overflow:hidden;font-size:11px}
+  .gelembung{border-radius:12px;padding:8px 10px;margin:8px 0;line-height:1.35}
+  .gelembung.ai{background:#fff;border:1px solid var(--garis);margin-right:34px}
+  .gelembung.saya{background:var(--hijau);color:#fff;margin-left:34px}
+  .cip{display:inline-block;border:1px solid var(--garis);border-radius:999px;padding:3px 9px;margin:2px 2px 2px 0;font-size:10px}
+  .tombol{background:var(--hijau);color:#fff;text-align:center;border-radius:10px;padding:9px;font-weight:700;font-size:12px;margin-top:6px}
+  .alir{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:26px}
+  .langkah{background:var(--kertas);border:1px solid var(--garis);border-radius:14px;padding:16px 12px;font-size:15px}
+  .langkah .no{font-family:Georgia,serif;font-size:30px;font-weight:700;color:var(--aksen)}
+  .langkah b{display:block;margin:6px 0 4px;font-size:16px}
+  .minta{font-size:52px;font-weight:700;color:var(--aksen);line-height:1.1}
+  @media print{
+    body{background:#fff;display:block}
+    .deck{width:100%;max-height:none;aspect-ratio:auto;overflow:visible}
+    .slide{position:static;display:block;page-break-after:always;height:100vh;padding:56px 60px}
+    .nav,.nomor{display:none}
+  }
+  @page{size:landscape}
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+<section class="slide gelap aktif">
+  <div class="dua">
+    <div>
+      <div class="badge">DIPLOMAT SUKSES CHALLENGE</div>
+      <h1 class="serif">LandscapeIN</h1>
+      <p class="sub">Ubah foto lahan kosong jadi taman impian dalam hitungan menit. Dari render fotorealistik sampai pesan tanaman ke nursery, semua dalam satu chat.</p>
+      <p class="catatan">Setiawan &times; SNS Nursery &middot; Beta test berjalan</p>
+    </div>
+    <div>
+      <div class="hp"><div class="layar">
+        <div class="gelembung ai">Halo, kirim foto lahan dan keinginan taman. Hasil tampil di sini.</div>
+        <div class="gelembung saya">Halaman teduh, banyak monstera di sudut</div>
+        <div><span class="cip">Foto</span><span class="cip">Unggah</span><span class="cip">Template</span></div>
+        <div class="tombol">Buat Taman</div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="kicker">MASALAH</div>
+  <h2 class="serif">Punya lahan, bingung mau diapakan.</h2>
+  <p class="sub">Jasa desain lansekap mahal dan lambat. Klien tidak bisa membayangkan hasil akhir sebelum membayar.</p>
+  <div style="margin-top:26px">
+    <div class="baris"><span class="n">01</span><span class="t"><b>Desain mahal</b>Survei dan gambar 3D memakan minggu dan jutaan rupiah sebelum satu tanaman dibeli.</span></div>
+    <div class="baris"><span class="n">02</span><span class="t"><b>Salah beli tanaman</b>Tanpa visual, klien salah pilih jenis dan jumlah. Uang dan waktu terbuang.</span></div>
+    <div class="baris"><span class="n">03</span><span class="t"><b>Nursery kehilangan order</b>Calon pembeli ragu, tidak jadi pesan karena tidak yakin hasilnya bagus.</span></div>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="kicker">SOLUSI</div>
+  <div class="dua">
+    <div>
+      <h2 class="serif">Foto, chat, taman jadi.</h2>
+      <p class="sub">LandscapeIN adalah desainer taman AI di kantong. Tidak perlu keahlian desain, cukup foto dan keinginan.</p>
+      <ul class="bersih">
+        <li>Render fotorealistik dari foto lahan asli</li>
+        <li>Hitung kebutuhan tanaman dan RAB otomatis</li>
+        <li>Tata letak 2.5D yang bisa digeser dan dikunci</li>
+        <li>Kirim pesanan ke nursery lewat WhatsApp</li>
+      </ul>
+    </div>
+    <div>
+      <div class="hp"><div class="layar">
+        <div class="gelembung ai">Hasil gaya Tropis Bali siap. Ketuk Setuju bila cocok.</div>
+        <div class="gelembung saya">[foto lahan + hasil render]</div>
+        <div class="tombol">Setuju</div>
+        <div class="gelembung ai">Butuh 12 Monstera, 8 Rumput Kucai. Estimasi Rp <span class="tandai">[nominal]</span></div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="kicker">CARA KERJA</div>
+  <h2 class="serif">Enam langkah, tanpa ribet.</h2>
+  <div class="alir">
+    <div class="langkah"><span class="no">1</span><b>Foto</b>Ambil atau unggah foto lahan.</div>
+    <div class="langkah"><span class="no">2</span><b>Referensi</b>Tempel template atau gambar inspirasi.</div>
+    <div class="langkah"><span class="no">3</span><b>Keinginan</b>Ketik tema dan tanaman yang dimau.</div>
+    <div class="langkah"><span class="no">4</span><b>Render</b>AI gambar hasil fotorealistik.</div>
+    <div class="langkah"><span class="no">5</span><b>Setuju</b>Revisi sampai cocok, lalu kunci.</div>
+    <div class="langkah"><span class="no">6</span><b>Wujudkan</b>Tata 2.5D, terima RAB, pesan via WA.</div>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="kicker">PASAR</div>
+  <div class="dua">
+    <div>
+      <h2 class="serif">Setiap rumah tapak adalah calon taman.</h2>
+      <p class="sub">Mulai dari pemilik rumah, lalu merambah kafe, villa, klinik, dan developer yang butuh site plan cepat.</p>
+      <p class="catatan">Angka di samping adalah contoh. Ganti dengan hasil riset sebelum tampil.</p>
+    </div>
+    <div>
+      <div class="batang"><div class="label"><span>TAM, lansekap nasional</span><span class="tandai">[Rp T]</span></div><div class="rel"><div class="isi" style="width:100%"></div></div></div>
+      <div class="batang"><div class="label"><span>SAM, Jabodetabek + Bandung</span><span class="tandai">[Rp S]</span></div><div class="rel"><div class="isi" style="width:55%"></div></div></div>
+      <div class="batang kami"><div class="label"><span>SOM, target 3 tahun</span><span class="tandai">[Rp O]</span></div><div class="rel"><div class="isi" style="width:22%"></div></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="kicker">MODEL BISNIS</div>
+  <h2 class="serif">Gratis mencoba, bayar saat membangun.</h2>
+  <div style="margin-top:22px">
+    <div class="baris"><span class="n">R1</span><span class="t"><b>Render premium</b>Render fotorealistik dan revisi berbayar per paket atau langganan.</span></div>
+    <div class="baris"><span class="n">R2</span><span class="t"><b>Komisi nursery</b>Setiap pesanan tanaman dari RAB yang dikirim via aplikasi.</span></div>
+    <div class="baris"><span class="n">R3</span><span class="t"><b>Langganan desainer</b>Fitur site plan interaktif dan AR untuk profesional.</span></div>
+    <div class="baris"><span class="n">R4</span><span class="t"><b>B2B developer</b>Paket visualisasi massal untuk klaster dan area komersial.</span></div>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="kicker">TRAKSI</div>
+  <div class="dua">
+    <div>
+      <div class="angka-besar serif">[n]</div>
+      <p class="sub">pengguna beta mencoba alur chat hari ini. Katalog SNS Nursery sudah terhubung ke validasi stok dan RAB.</p>
+    </div>
+    <div>
+      <div class="baris"><span class="n">Q3</span><span class="t"><b>Prototipe render</b>Foto jadi gambar fotorealistik, diuji ke pengguna awal.</span></div>
+      <div class="baris"><span class="n">Q4</span><span class="t"><b>Chat studio live</b>Alur 6 langkah, kebutuhan, 2.5D, dan pesan WA berjalan.</span></div>
+      <div class="baris"><span class="n">+1</span><span class="t"><b>Berikutnya</b>Login Google per pengguna, site plan interaktif, render 3D.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="kicker">PESAING</div>
+  <h2 class="serif">Bukan galeri inspirasi. Mesin eksekusi.</h2>
+  <table class="banding">
+    <tr><th></th><th>LandscapeIN</th><th>Galeri / Pinterest</th><th>Jasa desain</th></tr>
+    <tr><td>Visual dari foto lahan sendiri</td><td class="ya">Ya</td><td>Tidak</td><td>Ya, berminggu</td></tr>
+    <tr><td>Hitung kebutuhan dan RAB</td><td class="ya">Otomatis</td><td>Tidak</td><td>Manual</td></tr>
+    <tr><td>Tata letak 2.5D interaktif</td><td class="ya">Ya</td><td>Tidak</td><td>Statis</td></tr>
+    <tr><td>Pesan tanaman langsung</td><td class="ya">Via WhatsApp</td><td>Tidak</td><td>Terpisah</td></tr>
+  </table>
+</section>
+
+<section class="slide">
+  <div class="kicker">TIM DAN KEBUTUHAN</div>
+  <div class="dua">
+    <div>
+      <h2 class="serif">Dibangun founder yang paham kebun.</h2>
+      <ul class="bersih">
+        <li><b>Setiawan, Founder.</b> Memimpin produk dan kemitraan nursery.</li>
+        <li><b>Mitra SNS Nursery.</b> Katalog, stok, dan jalur pasok tanaman.</li>
+        <li><b>Dukungan AI engineering.</b> Render, 2.5D, dan RAB otomatis.</li>
+      </ul>
+    </div>
+    <div>
+      <p class="minta serif">Rp [nominal]</p>
+      <p class="sub">untuk kuota render, infrastruktur, dan ekspansi katalog ke <span class="tandai">[n]</span> kota. Proyeksi balik modal <span class="tandai">[n]</span> bulan setelah peluncuran publik.</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide gelap">
+  <div class="dua">
+    <div>
+      <div class="badge">TERIMA KASIH</div>
+      <h1 class="serif">Taman impian dimulai dari satu foto.</h1>
+      <p class="sub">LandscapeIN &middot; Setiawan &middot; WhatsApp 0819-7735-8208</p>
+    </div>
+    <div>
+      <div class="hp"><div class="layar">
+        <div class="gelembung ai">RAB terkirim ke SNS Nursery via WhatsApp. Taman Anda siap diwujudkan.</div>
+        <div class="tombol">Kirim via WhatsApp</div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+</div>
+<div class="nomor" id="nomor">1 / 10</div>
+<div class="nav">
+  <button id="mundur" aria-label="Sebelumnya">&#8592;</button>
+  <button id="maju" aria-label="Berikutnya">&#8594;</button>
+</div>
+<script>
+  var i = 0;
+  var daftar = document.querySelectorAll('.slide');
+  var nomor = document.getElementById('nomor');
+  function tampil(n){
+    i = (n + daftar.length) % daftar.length;
+    daftar.forEach(function(s, k){ s.classList.toggle('aktif', k === i); });
+    document.getElementById('deck').className = 'deck';
+    nomor.textContent = (i + 1) + ' / ' + daftar.length;
+    var gelap = daftar[i].classList.contains('gelap');
+    nomor.style.color = gelap ? '#cfe0cd' : '#232a20';
+    document.querySelector('.nav').style.color = gelap ? '#cfe0cd' : '#232a20';
+  }
+  var cocok = location.hash.match(/s(\d+)/);
+  if(cocok){ i = parseInt(cocok[1], 10) - 1; }
+  document.getElementById('maju').onclick = function(){ tampil(i + 1); };
+  document.getElementById('mundur').onclick = function(){ tampil(i - 1); };
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'ArrowRight' || e.key === ' '){ tampil(i + 1); }
+    if(e.key === 'ArrowLeft'){ tampil(i - 1); }
+  });
+  tampil(i);
+</script>
+</body>
+</html>

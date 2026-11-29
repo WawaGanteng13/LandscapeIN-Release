@@ -1,0 +1,55 @@
+%% PIPELINE KANONIS SNS Landscape (disetujui Wawa 2026-11-19)
+%% Prinsip: foto + coret + satu kalimat → generate → SETUJU-1 → identifikasi +
+%% hitung → SETUJU-2 → objek 2.5D → AR. Dua gerbang persetujuan, tanpa slop.
+%% Modul kode pemetaan dicantumkan per tahap; [?] = perlu verifikasi audit.
+%% Cara edit: ubah teks node/edge lalu render ulang (mermaid.live / VS Code / GitHub).
+
+flowchart TD
+  IN1["Foto lahan calon taman"]
+  IN2["Coret area tanam langsung di foto"]
+  IN3["Satu kalimat keinginan"]
+  IN4["Foto referensi taman opsional"]
+  IN1 --> GEN
+  IN2 --> GEN
+  IN3 --> GEN
+  IN4 --> GEN
+
+  subgraph GENERATE["1. GENERATE — AI render visual"]
+    direction TD
+    GEN["AI generate dari katalog ATAU referensi internet"]
+    GATE["RenderCatalogGate: wajib tanaman asli, tolak AI slop"]
+    GEN --> GATE
+  end
+
+  GATE --> APP1{"2. SETUJU-1: user setujui render?"}
+  APP1 -->|"Belum, revisi verbal"| GEN
+  APP1 -->|"Ya"| IDENT["3. IDENTIFIKASI: AI kenali spesies hasil generate [?]"]
+
+  IDENT --> COUNT["4. HITUNG: jumlah kebutuhan per spesies (PreRenderQuantities)"]
+
+  COUNT --> APP2{"5. SETUJU-2: user setujui spesies + hitungan?"}
+  APP2 -->|"Koreksi"| IDENT
+  APP2 -->|"Ya"| OBJ["6. OBJEK 2.5D: bangun objek AR dari tanaman teridentifikasi [?]"]
+
+  OBJ --> AR["7. AR: lihat tanaman di lokasi nyata (ArPlacementScreen)"]
+  AR --> AR OK{"Cocok di lokasi?"}
+  AR OK -->|"Ubah"| GEN
+  AR OK -->|"Ya"| QUOTE["8. Penawaran: total harga resmi + toggle jasa"]
+
+  QUOTE --> PROP["9. Proposal PDF bernomor"]
+  QUOTE --> CONS["Konsultasi: data klien"]
+  CONS --> WA["Lanjut ke WhatsApp"]
+
+  subgraph PENDUKUNG["Permukaan pendukung (tab/drawer existing)"]
+    direction TD
+    KAT["Katalog: sumber spesies + foto custom"]
+    DEN["Denah 2D: bed, sudut, luas ke kalkulasi"]
+    GAL["Inspirasi: galeri komunitas"]
+    ADM["Admin: harga, stok, pasok"]
+  end
+  KAT -.->|"sumber katalog"| GEN
+  IDENT -.->|"cocokkan"| KAT
+  DEN -.->|"luas"| COUNT
+  QUOTE -.->|"harga resmi"| ADM
+
+  NOTE["Aturan keras: tanpa SETUJU-1 tak ada identifikasi; tanpa SETUJU-2 tak ada objek AR; tanaman imajiner tidak lolos gate"]

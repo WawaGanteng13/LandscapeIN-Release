@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="120dp"
+    android:viewportWidth="100"
+    android:viewportHeight="120">
+    <!-- Modern Minimalist Landscape LED Spotlight with Warm Light Beam Cone -->
+    <!-- Warm Light Glow Cone -->
+    <path
+        android:fillColor="#55FFE082"
+        android:pathData="M50,75 L15,10 L85,10 Z" />
+    <path
+        android:fillColor="#88FFD54F"
+        android:pathData="M50,75 L28,15 L72,15 Z" />
+    <path
+        android:fillColor="#CCFFF9C4"
+        android:pathData="M50,75 L38,25 L62,25 Z" />
+    <!-- Ground Spike & Pivot Bracket -->
+    <path
+        android:fillColor="#212529"
+        android:pathData="M48,85 L52,85 L51,118 L49,118 Z" />
+    <path
+        android:fillColor="#343A40"
+        android:pathData="M46,82 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 Z" />
+    <!-- Cylindrical Light Housing Body (Matte Black) -->
+    <path
+        android:fillColor="#212529"
+        android:pathData="M42,65 L58,65 L54,82 L46,82 Z" />
+    <!-- Angled Lens Bezel -->
+    <path
+        android:fillColor="#495057"
+        android:pathData="M40,64 L60,64 L58,68 L42,68 Z" />
+    <!-- Bright Optical Lens / LED Emitter -->
+    <path
+        android:fillColor="#FFF9C4"
+        android:pathData="M41,64 a9,3.5 0 1,0 18,0 a9,3.5 0 1,0 -18,0 Z" />
+</vector>

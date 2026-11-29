@@ -1,0 +1,27 @@
+*.iml
+.gradle
+.kotlin
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+.env
+debug.keystore
+# Firebase: unduh google-services.json dari console per paket aplikasi
+# (berisi api key proyek). Build tetap jalan tanpa berkas ini
+# (MissingGoogleServicesStrategy.WARN) dengan fitur Google nonaktif.
+app/google-services.json
+.build-outputs/
+.aistudio/
+*.apk
+*.aab
+*/build/

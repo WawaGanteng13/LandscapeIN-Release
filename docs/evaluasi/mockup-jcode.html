@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LandscapeIN — Mockup UI versi Jcode</title>
+<style>
+  :root {
+    --green-deep: #1A3C34;
+    --green-brand: #2F6B4F;
+    --cream: #FAF6EF;
+    --cream-card: #FFFFFF;
+    --terracotta: #D96C4A;
+    --ink: #22332C;
+    --muted: #6B7C72;
+    --line: #E7E0D2;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Inter", system-ui, sans-serif;
+    background: #EDE8DB; color: var(--ink);
+    display: flex; flex-direction: column; align-items: center;
+    padding: 32px 16px 64px; gap: 28px;
+  }
+  h1.top { font-size: 22px; color: var(--green-deep); }
+  p.sub { color: var(--muted); font-size: 14px; max-width: 640px; text-align: center; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; }
+  .phone {
+    width: 360px; height: 780px; background: var(--cream);
+    border-radius: 36px; overflow: hidden; position: relative;
+    box-shadow: 0 24px 60px rgba(26,60,52,.22);
+    border: 10px solid #101815; display: flex; flex-direction: column;
+  }
+  .notch {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    width: 130px; height: 24px; background: #101815; border-radius: 999px; z-index: 5;
+  }
+  .hdr {
+    background: var(--green-deep); color: #FAF6EF; padding: 46px 18px 14px;
+  }
+  .hdr .brand { display: flex; align-items: center; gap: 10px; }
+  .logo {
+    width: 38px; height: 38px; border-radius: 12px; background: #FAF6EF;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 800; color: var(--green-deep);
+  }
+  .brand b { font-size: 17px; letter-spacing: .3px; }
+  .brand small { display: block; font-size: 11px; opacity: .75; font-weight: 400; }
+  .role-pill {
+    margin-top: 10px; display: inline-block; font-size: 11px; font-weight: 700;
+    background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
+    padding: 5px 10px; border-radius: 999px;
+  }
+  .body { flex: 1; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .screen { flex: 1; overflow-y: auto; padding: 14px 14px 86px; }
+  .stepper { display: flex; gap: 6px; margin: 4px 0 12px; }
+  .step { flex: 1; height: 5px; border-radius: 99px; background: var(--line); }
+  .step.done { background: var(--green-brand); }
+  .step.now { background: var(--terracotta); }
+  .sapa { font-size: 19px; font-weight: 800; color: var(--green-deep); line-height: 1.3; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+  .chiprow { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  .gchip {
+    font-size: 12px; font-weight: 700; padding: 8px 12px; border-radius: 999px;
+    border: 1.5px solid var(--line); background: #fff; color: var(--muted);
+  }
+  .gchip.on { border-color: var(--green-brand); color: var(--green-deep); background: #EDF4EE; }
+  .bubble {
+    background: #fff; border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px 13px; margin-bottom: 10px; font-size: 13px; line-height: 1.55;
+  }
+  .bubble.ai { border-left: 4px solid var(--green-brand); }
+  .bubble.user { background: var(--green-deep); color: #FAF6EF; border-color: var(--green-deep); align-self: flex-end; }
+  .bubble .tag { font-size: 10px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; opacity: .6; margin-bottom: 4px; }
+  .renderbox {
+    border-radius: 14px; overflow: hidden; border: 1px solid var(--line); margin-bottom: 10px;
+    background: linear-gradient(135deg, #9DB89A 0%, #5C8A6B 35%, #2F6B4F 60%, #78A86B 80%, #B9CBA4 100%);
+    height: 190px; position: relative;
+  }
+  .renderbox::after {
+    content: ""; position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse 90px 34px at 22% 78%, rgba(26,60,52,.55), transparent 70%),
+      radial-gradient(ellipse 130px 44px at 72% 74%, rgba(26,60,52,.45), transparent 70%),
+      radial-gradient(ellipse 60px 90px at 12% 40%, rgba(250,246,239,.30), transparent 70%),
+      radial-gradient(ellipse 46px 70px at 88% 30%, rgba(250,246,239,.25), transparent 70%);
+  }
+  .renderbox span {
+    position: absolute; left: 12px; bottom: 10px; z-index: 2;
+    background: rgba(16,24,21,.72); color: #fff; font-size: 11px; font-weight: 700;
+    padding: 5px 10px; border-radius: 999px;
+  }
+  .rab {
+    background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 13px; margin-bottom: 10px;
+  }
+  .rab h4 { font-size: 13px; color: var(--green-deep); margin-bottom: 8px; }
+  .rab table { width: 100%; font-size: 12px; border-collapse: collapse; }
+  .rab td { padding: 5px 0; border-top: 1px dashed var(--line); }
+  .rab td:last-child { text-align: right; font-weight: 700; }
+  .rab .total td { border-top: 2px solid var(--green-deep); font-weight: 800; color: var(--green-deep); font-size: 13px; }
+  .btnrow { display: flex; gap: 8px; margin-top: 6px; }
+  .btn {
+    flex: 1; text-align: center; font-size: 13px; font-weight: 800; padding: 12px; border-radius: 12px; border: none;
+  }
+  .btn.primary { background: var(--green-brand); color: #fff; }
+  .btn.wa { background: #25D366; color: #fff; }
+  .btn.ghost { background: #fff; color: var(--green-deep); border: 1.5px solid var(--line); }
+  .composer {
+    position: absolute; left: 0; right: 0; bottom: 64px;
+    padding: 10px 12px; background: rgba(250,246,239,.96);
+    border-top: 1px solid var(--line); backdrop-filter: blur(6px);
+  }
+  .crow { display: flex; gap: 8px; align-items: center; }
+  .cbox {
+    flex: 1; background: #fff; border: 1.5px solid var(--line); border-radius: 999px;
+    padding: 11px 14px; font-size: 13px; color: var(--muted);
+  }
+  .send {
+    width: 44px; height: 44px; border-radius: 50%; border: none;
+    background: var(--green-brand); color: #fff; font-size: 18px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .plus {
+    width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--line);
+    background: #fff; color: var(--green-deep); font-size: 20px;
+  }
+  .tabbar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 64px;
+    background: #fff; border-top: 1px solid var(--line);
+    display: flex; align-items: stretch;
+  }
+  .tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10px; color: var(--muted); gap: 3px; }
+  .tab i { font-style: normal; font-size: 19px; }
+  .tab.on { color: var(--green-deep); font-weight: 800; }
+  .locktag { font-size: 9px; background: var(--line); border-radius: 99px; padding: 1px 7px; }
+  .kanvas-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .plant {
+    background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px; font-size: 12px;
+  }
+  .plant .ph { height: 74px; border-radius: 9px; margin-bottom: 8px;
+    background: linear-gradient(160deg, #B9CBA4, #5C8A6B); position: relative; }
+  .plant .ph::after { content: "🌿"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 34px; }
+  .plant b { display: block; font-size: 12px; color: var(--green-deep); }
+  .plant small { color: var(--muted); }
+  .plant .price { font-weight: 800; margin-top: 4px; font-size: 12px; }
+  .setuju {
+    background: #fff; border: 1.5px solid var(--terracotta); border-radius: 14px; padding: 13px; margin-bottom: 10px;
+  }
+  .setuju h4 { font-size: 13px; color: var(--terracotta); margin-bottom: 6px; }
+  .setuju p { font-size: 12px; color: var(--ink); line-height: 1.55; }
+  .cap { max-width: 360px; font-size: 13px; color: #43554C; line-height: 1.6; }
+  .cap b { color: var(--green-deep); }
+</style>
+</head>
+<body>
+<h1 class="top">LandscapeIN — Mockup UI versi Jcode (reviewer)</h1>
+<p class="sub">Tiga layar: (1) Chat + gaya-default-otomatis + chip · (2) SETUJU-2 + RAB · (3) Kanvas 2.5D. Font: Inter. Warna: hijau tua #1A3C34, krem #FAF6EF, terakota #D96C4A.</p>
+<div class="row">
+
+<!-- LAYAR 1: CHAT -->
+<div>
+<div class="phone"><div class="notch"></div>
+  <div class="hdr"><div class="brand"><div class="logo">🌿</div><div><b>LandscapeIN</b><small>SNS Nursery · Mitra Mode</small></div></div>
+  <span class="role-pill">Mitra Kontraktor (SaaS) — Kebun Asri</span></div>
+  <div class="body"><div class="screen">
+    <div class="stepper"><div class="step done"></div><div class="step now"></div><div class="step"></div><div class="step"></div><div class="step"></div></div>
+    <div class="sapa">Halo! Kirim foto lahan + keinginan tamanmu 🌤️</div>
+    <div class="hint">Gaya <b>Minimalis</b> otomatis dipakai — ganti kapan saja lewat chip di bawah sebelum render.</div>
+    <div class="chiprow">
+      <span class="gchip on">✓ Minimalis</span><span class="gchip">Tropis</span><span class="gchip">Jepang</span><span class="gchip">Kering</span>
+    </div>
+    <div class="bubble user"><div class="tag">Kamu</div>📷 Foto teras 3×4 m + "mau yang adem, gampang rawat"</div>
+    <div class="bubble ai"><div class="tag">LandscapeIN AI</div>Siap! Aku pakai gaya <b>Minimalis</b>. Ketuk <b>Buat Taman</b> untuk render pratinjau 👇</div>
+    <div class="btnrow"><button class="btn primary">Buat Taman</button><button class="btn ghost">Ganti Gaya</button></div>
+  </div>
+  <div class="composer"><div class="crow"><button class="plus">＋</button><div class="cbox">Tulis keinginan taman…</div><button class="send">➤</button></div></div>
+  <div class="tabbar">
+    <div class="tab on"><i>💬</i>Chat</div><div class="tab"><i>🗺️</i>Kanvas <span class="locktag">🔒</span></div><div class="tab"><i>🌱</i>Katalog</div><div class="tab"><i>✨</i>Inspirasi</div><div class="tab"><i>🧾</i>Penawaran</div>
+  </div></div>
+</div>
+<p class="cap"><b>Layar 1 — Chat.</b> Tombol kirim selalu aktif (gate kirim: default-otomatis). Chip gaya terlihat + bisa diganti. Kanvas terkunci sampai render selesai.</p>
+</div>
+
+<!-- LAYAR 2: SETUJU + RAB -->
+<div>
+<div class="phone"><div class="notch"></div>
+  <div class="hdr"><div class="brand"><div class="logo">🌿</div><div><b>LandscapeIN</b><small>SNS Nursery · Mitra Mode</small></div></div>
+  <span class="role-pill">SETUJU-2 · Pratinjau Minimalis (AI)</span></div>
+  <div class="body"><div class="screen">
+    <div class="stepper"><div class="step done"></div><div class="step done"></div><div class="step now"></div><div class="step"></div><div class="step"></div></div>
+    <div class="renderbox"><span>Pratinjau Minimalis (AI)</span></div>
+    <div class="setuju"><h4>☑ SETUJU-2 — Konfirmasi Desain</h4><p>AI mengidentifikasi <b>4 tanaman</b>: Monstera, Palem Kuning, Aglaonema, Pakis Boston. Estimasi kebutuhan ikut gaya Minimalis. Setujui untuk buka kanvas 2.5D.</p></div>
+    <div class="rab"><h4>Estimasi RAB</h4><table>
+      <tr><td>4 tanaman + media</td><td>Rp1.850.000</td></tr>
+      <tr><td>Jasa tanam</td><td>Rp750.000</td></tr>
+      <tr><td>Ongkir (mitra)</td><td>Rp150.000</td></tr>
+      <tr class="total"><td>Total</td><td>Rp2.750.000</td></tr>
+    </table>
+    <div class="btnrow"><button class="btn primary">Setuju & Buka Kanvas</button><button class="btn ghost">Ubah</button></div>
+    <div class="btnrow"><button class="btn wa">Kirim via WhatsApp</button></div></div>
+  </div>
+  <div class="tabbar">
+    <div class="tab on"><i>💬</i>Chat</div><div class="tab"><i>🗺️</i>Kanvas</div><div class="tab"><i>🌱</i>Katalog</div><div class="tab"><i>✨</i>Inspirasi</div><div class="tab"><i>🧾</i>Penawaran</div>
+  </div></div>
+</div>
+<p class="cap"><b>Layar 2 — SETUJU-2 + RAB.</b> Render fotorealistik + daftar spesies teridentifikasi + estimasi jujur. Tombol Batal/ubah selalu ada (pelajaran P0 audit).</p>
+</div>
+
+<!-- LAYAR 3: KANVAS -->
+<div>
+<div class="phone"><div class="notch"></div>
+  <div class="hdr"><div class="brand"><div class="logo">🌿</div><div><b>LandscapeIN</b><small>SNS Nursery · Mitra Mode</small></div></div>
+  <span class="role-pill">Kanvas 2.5D — Teras 3×4 m</span></div>
+  <div class="body"><div class="screen">
+    <div class="stepper"><div class="step done"></div><div class="step done"></div><div class="step done"></div><div class="step now"></div><div class="step"></div></div>
+    <div class="kanvas-grid">
+      <div class="plant"><div class="ph"></div><b>Monstera</b><small>2 pot · teduh</small><div class="price">Rp480.000</div></div>
+      <div class="plant"><div class="ph"></div><b>Palem Kuning</b><small>1 pot · full sun</small><div class="price">Rp350.000</div></div>
+      <div class="plant"><div class="ph"></div><b>Aglaonema</b><small>3 pot · indoor</small><div class="price">Rp540.000</div></div>
+      <div class="plant"><div class="ph"></div><b>Pakis Boston</b><small>2 gantung · teduh</small><div class="price">Rp480.000</div></div>
+    </div>
+    <div class="btnrow"><button class="btn primary">Buka AR</button><button class="btn ghost">Denah</button></div>
+    <div class="btnrow"><button class="btn wa">Proposal + WA</button></div>
+  </div>
+  <div class="tabbar">
+    <div class="tab"><i>💬</i>Chat</div><div class="tab on"><i>🗺️</i>Kanvas</div><div class="tab"><i>🌱</i>Katalog</div><div class="tab"><i>✨</i>Inspirasi</div><div class="tab"><i>🧾</i>Penawaran</div>
+  </div></div>
+</div>
+<p class="cap"><b>Layar 3 — Kanvas 2.5D.</b> 4 tanaman teridentifikasi + harga satuan jujur (pelajaran 0.5c) + tombol AR/Denah + proposal WA.</p>
+</div>
+
+</div>
+</body>
+</html>
