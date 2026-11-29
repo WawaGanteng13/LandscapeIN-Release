@@ -47,7 +47,9 @@ object WhatsappHelper {
      */
     fun openWhatsappConsult(context: Context, csNumberRaw: String, message: String): Boolean {
         val waUri = buildWaMeConsultUrl(csNumberRaw, message)
-        val waIntent = Intent(Intent.ACTION_VIEW, waUri)
+        val waIntent = Intent(Intent.ACTION_VIEW, waUri).apply {
+            if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         val canTryDirect = runCatching { isWhatsappInstalled(context.packageManager) }.getOrDefault(false)
         if (canTryDirect) {
             try {
@@ -70,7 +72,10 @@ object WhatsappHelper {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, message)
             }
-            context.startActivity(Intent.createChooser(shareIntent, "Kirim Permintaan Konsultasi"))
+            val chooser = Intent.createChooser(shareIntent, "Kirim Permintaan Konsultasi").apply {
+                if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
             false
         } catch (_: Exception) {
             false
@@ -101,7 +106,9 @@ object WhatsappHelper {
             putExtra(Intent.EXTRA_STREAM, pdfUri)
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, message)
+            clipData = android.content.ClipData.newUri(context.contentResolver, subject, pdfUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (waPkg != null) {
                 setPackage(waPkg)
             }
@@ -110,7 +117,11 @@ object WhatsappHelper {
             if (waPkg != null) {
                 context.startActivity(intent)
             } else {
-                context.startActivity(Intent.createChooser(intent, "Bagikan Proposal PDF ke WhatsApp"))
+                val chooser = Intent.createChooser(intent, "Bagikan Proposal PDF ke WhatsApp").apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
             }
             true
         } catch (_: ActivityNotFoundException) {
@@ -120,9 +131,15 @@ object WhatsappHelper {
                     putExtra(Intent.EXTRA_STREAM, pdfUri)
                     putExtra(Intent.EXTRA_SUBJECT, subject)
                     putExtra(Intent.EXTRA_TEXT, message)
+                    clipData = android.content.ClipData.newUri(context.contentResolver, subject, pdfUri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                context.startActivity(Intent.createChooser(fallback, "Bagikan Proposal PDF"))
+                val chooser = Intent.createChooser(fallback, "Bagikan Proposal PDF").apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
                 true
             } catch (_: Exception) {
                 false

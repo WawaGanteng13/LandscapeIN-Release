@@ -359,7 +359,7 @@ fun gambarProposal(
     canvas.drawText("Nama: ${input.clientName}", MARGIN + 8f, boxTop + 28f, body)
     canvas.drawText("Kontak: ${input.clientPhone}", MARGIN + 8f, boxTop + 41f, body)
     canvas.drawText("Alamat: ${input.projectAddress}", MARGIN + 8f, boxTop + 54f, body)
-    canvas.drawText("Luas area: ${input.yardAreaSqm} m2", MARGIN + 8f, boxTop + 67f, bodyBold)
+    canvas.drawText("Luas area: ${String.format(java.util.Locale.US, "%.1f", input.yardAreaSqm)} m2", MARGIN + 8f, boxTop + 67f, bodyBold)
     y += 10f
 
     // ---- Tabel item ----
@@ -398,15 +398,17 @@ fun gambarProposal(
         }
     }
 
-    // Fase A: RAB otomatis berlabel per zona (multi-zona polygon).
+    // Fase A: RAB otomatis berlabel per zona (multi-zona polygon), bungkus baris tanpa terpotong.
     if (input.rabZonaTeks.isNotEmpty()) {
         need(20f)
         canvas.drawText("RAB ZONA OTOMATIS", MARGIN, y, section)
         y += 14f
         input.rabZonaTeks.forEach { baris ->
-            need(15f)
-            canvas.drawText(baris.take(90), MARGIN, y, small)
-            y += 13f
+            wrapPdfLine(baris, maxChars = 84).forEach { potongan ->
+                need(14f)
+                canvas.drawText(potongan, MARGIN, y, small)
+                y += 13f
+            }
         }
     }
 
@@ -483,3 +485,18 @@ fun gambarProposal(
     }
     return sink.jumlahHalaman
 }
+
+internal fun wrapPdfLine(text: String, maxChars: Int = 84): List<String> {
+    if (text.length <= maxChars) return listOf(text)
+    val lines = mutableListOf<String>()
+    var remaining = text.trim()
+    while (remaining.length > maxChars) {
+        val slice = remaining.substring(0, maxChars)
+        val breakIdx = slice.lastIndexOf(' ').takeIf { it > maxChars / 2 } ?: maxChars
+        lines.add(remaining.substring(0, breakIdx).trimEnd())
+        remaining = remaining.substring(breakIdx).trimStart()
+    }
+    if (remaining.isNotEmpty()) lines.add(remaining)
+    return lines
+}
+

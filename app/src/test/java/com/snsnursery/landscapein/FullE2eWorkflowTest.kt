@@ -50,6 +50,7 @@ import com.snsnursery.landscapein.ui.quotation.ProposalExportDialog
 import com.snsnursery.landscapein.ui.quotation.ProposalPdfInput
 import com.snsnursery.landscapein.ui.quotation.QuotationSheetView
 import com.snsnursery.landscapein.ui.quotation.buildProposalText
+import com.snsnursery.landscapein.ui.quotation.toProposalPdfInput
 import com.snsnursery.landscapein.ui.theme.MyApplicationTheme
 import com.snsnursery.landscapein.ui.theme.StudioTeks
 import kotlinx.coroutines.delay
@@ -550,5 +551,168 @@ class FullE2eWorkflowTest {
             .performScrollToNode(hasText("Tanah subur dan kompos matang"))
         compose.onNodeWithText("Tanah subur dan kompos matang").assertIsDisplayed()
         compose.onNodeWithTag("kirim_pdf_wa_btn").assertIsDisplayed()
+    }
+
+    @Test
+    fun `CUJ 6 alur lengkap sampai file PDF RAB utuh tersimpan via FileProvider dan dikirim ke WhatsApp`(): Unit = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shadowApp = org.robolectric.Shadows.shadowOf(context as android.app.Application)
+        val shadowPm = org.robolectric.Shadows.shadowOf(context.packageManager)
+
+        // Daftarkan com.whatsapp agar resolveWhatsappPackage mengenali aplikasi terpasang.
+        val launchWaIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            setPackage("com.whatsapp")
+        }
+        val waResolve = android.content.pm.ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply {
+                packageName = "com.whatsapp"
+                name = "com.whatsapp.Main"
+            }
+        }
+        shadowPm.addResolveInfoForIntent(launchWaIntent, waResolve)
+
+        // 1. Setup proyek: polygon 50% dari lahan 20 m2 -> luasKalkulasiSqm = 10.0 m2
+        vm.updateClientDetails(
+            name = "Ibu Sari Wijaya",
+            phone = "0812-3456-7890",
+            address = "Jl. Melati No. 8, Bandung",
+            notes = "Taman depan tropis"
+        )
+        vm.setYardAreaSqm(20.0f)
+        vm.setPolygonAreaTanam(
+            listOf(
+                com.snsnursery.landscapein.ui.ai.TitikAreaTanam(0f, 0.5f),
+                com.snsnursery.landscapein.ui.ai.TitikAreaTanam(1f, 0.5f),
+                com.snsnursery.landscapein.ui.ai.TitikAreaTanam(1f, 1f),
+                com.snsnursery.landscapein.ui.ai.TitikAreaTanam(0f, 1f)
+            )
+        )
+        assertEquals(10.0f, vm.uiState.value.luasKalkulasiSqm, 0.01f)
+
+        // 2. Render AI -> Setuju -> Identifikasi -> Buka Kanvas 2.5D & tambah pohon
+        val arachis = catalog.getPlantById("sns-gc-001")!!
+        val tabebuya = catalog.getPlantById("sns-tr-002")!!
+        vm.selectBackground("custom", "content://uji/lahan_sari.jpg")
+        vm.catatHasilRender(
+            Uri.parse("content://uji/lahan_sari.jpg"),
+            "tropis_bali",
+            Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888)
+        )
+        vm.terimaIdentifikasi(
+            listOf(
+                IdentifikasiCocok.HasilCocok(
+                    plant = arachis,
+                    confidence = 0.95,
+                    terkonfirmasiKatalog = true,
+                    bbox = IdentifikasiCocok.Bbox(100, 500, 900, 950)
+                )
+            )
+        )
+        vm.konfirmasiIdentifikasi()
+        vm.bukaKanvasDariChat("tropis_bali", mapOf(arachis.id to 40))
+        vm.addPlantToCanvas(tabebuya)
+        vm.tambahBedDenah()
+        vm.ensureProposalNumber()
+        tungguSampai { vm.uiState.value.proposalNumber.isNotBlank() }
+
+        val ui = vm.uiState.value
+        val rabZonaLong = listOf(
+            "- [Tanam] Zona Depan Teras: 10.0 m2, 200 polybag, media 0.80 m3 (16 karung), edging 12.6 m - Rp 2,627,000"
+        )
+        val commercials = com.snsnursery.landscapein.ui.quotation.computeProposalCommercials(
+            ui.quotationSummary!!.grandTotal
+        )
+        val pdfInput = ui.toProposalPdfInput(
+            proposalNumber = ui.proposalNumber,
+            dateMillis = 1_793_491_200_000L,
+            validUntilMillis = com.snsnursery.landscapein.ui.quotation.addDaysToMillis(1_793_491_200_000L, 14),
+            commercials = commercials
+        ).copy(rabZonaTeks = rabZonaLong)
+
+        // Pastikan luas efektif 10.0 m2 terbawa persis ke PDF input (bukan 20.0 m2 mentah)
+        assertEquals(10.0f, pdfInput.yardAreaSqm, 0.01f)
+
+        // 3. Verifikasi seluruh isi halaman PDF (visual, kop, RAB zona tanpa terpotong, komersial, denah)
+        val sink = ProposalPdfR5Test.FakeSink()
+        val sebelum = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val sesudah = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val denahBmp = com.snsnursery.landscapein.ui.denah.DenahBitmapRenderer.renderDenahBitmap(ui.denahSite)
+        val pages = com.snsnursery.landscapein.ui.quotation.gambarProposal(
+            sink = sink,
+            context = context,
+            input = pdfInput,
+            visualSebelum = sebelum,
+            visualSesudah = sesudah,
+            bitmapDenah = denahBmp
+        )
+        assertEquals(3, pages)
+        val gabungTeksPdf = sink.semuaTeks.joinToString("\n")
+        assertTrue(gabungTeksPdf.contains("Luas area: 10.0 m2"))
+        assertTrue(gabungTeksPdf.contains("Tabebuya Kuning"))
+        assertTrue(gabungTeksPdf.contains("Kacang Hias (Pinto Peanut)"))
+        assertTrue(gabungTeksPdf.contains("RAB ZONA OTOMATIS"))
+        assertTrue(
+            "Harga di akhir baris RAB zona tidak boleh terpotong: $gabungTeksPdf",
+            gabungTeksPdf.contains("Rp 2,627,000")
+        )
+        assertTrue(gabungTeksPdf.contains("TOTAL INVESTASI"))
+        assertTrue(gabungTeksPdf.contains("DENAH DESAIN"))
+
+        // 4. Jalankan kirimProposalPdfKeWhatsapp: tulis file PDF ke proposal_cache -> FileProvider URI -> ACTION_SEND ke com.whatsapp
+        val pdfDummyValid = "%PDF-1.4\n% LandscapeIN E2E RAB\n%%EOF\n".toByteArray()
+        val sent = com.snsnursery.landscapein.ui.quotation.kirimProposalPdfKeWhatsapp(
+            context = context,
+            uiState = ui,
+            rabZonaTeks = rabZonaLong,
+            bmpSebelum = sebelum,
+            bmpSesudah = sesudah,
+            bmpDenah = denahBmp,
+            pdfBytesRenderer = { _, _, _, _, _ -> pdfDummyValid }
+        )
+        assertTrue("kirimProposalPdfKeWhatsapp harus mengembalikan true", sent)
+
+        val launchedIntent = shadowApp.nextStartedActivity
+        assertNotNull("Intent WhatsApp harus diluncurkan", launchedIntent)
+        assertEquals(Intent.ACTION_SEND, launchedIntent.action)
+        assertEquals("application/pdf", launchedIntent.type)
+        assertEquals("com.whatsapp", launchedIntent.`package`)
+        assertTrue((launchedIntent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+
+        @Suppress("DEPRECATION")
+        val streamUri = launchedIntent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        assertNotNull("EXTRA_STREAM PDF URI harus ada", streamUri)
+        assertEquals("content", streamUri!!.scheme)
+        assertEquals("${context.packageName}.fileprovider", streamUri.authority)
+        val isiTersimpan = context.contentResolver.openInputStream(streamUri)?.use { it.readBytes() }
+        assertNotNull("File PDF harus bisa dibaca lewat FileProvider URI", isiTersimpan)
+        assertTrue(String(isiTersimpan!!).startsWith("%PDF-1.4"))
+
+        val teksWa = launchedIntent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        assertTrue(teksWa.contains("Ibu Sari Wijaya"))
+        assertTrue(teksWa.contains("Luas area: 10.0 m2"))
+        assertTrue(teksWa.contains("Tabebuya Kuning"))
+        assertTrue(teksWa.contains("Rp 2,627,000"))
+        assertTrue(teksWa.contains("TOTAL INVESTASI"))
+
+        // 5. Tandai terkirim & pastikan badge status tampil di UI RAB
+        vm.tandaiPenawaranTerkirim()
+        compose.setContent {
+            val state by vm.uiState.collectAsState()
+            MyApplicationTheme {
+                QuotationSummaryViewEmbedded(
+                    uiState = state,
+                    onOpenProposal = {},
+                    onConsultNow = {},
+                    onToggleLabor = vm::toggleInstallationLabor,
+                    onToggleSoil = vm::toggleSoilCompost,
+                    onToggleDrainage = vm::toggleDrainageLayer,
+                    rabZonaTeks = rabZonaLong,
+                    onProposalSent = vm::tandaiPenawaranTerkirim
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("status_penawaran_terkirim").assertIsDisplayed()
     }
 }

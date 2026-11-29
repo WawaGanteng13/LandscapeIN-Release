@@ -33,17 +33,49 @@ import java.io.FileOutputStream
  *   ke WhatsApp/Drive lewat chooser.
  */
 
-/** Render lalu simpan PDF; kembalikan Uri `content://` atau null bila gagal. */
-suspend fun generateAndSaveProposalPdf(
+/** Render proposal menjadi byte PDF A4; null bila gagal atau kosong. */
+fun renderProposalPdfBytes(
     context: Context,
     input: ProposalPdfInput,
     visualSebelum: Bitmap? = null,
     visualSesudah: Bitmap? = null,
     bitmapDenah: Bitmap? = null
+): ByteArray? = runCatching {
+    val document = renderProposalPdf(
+        context.applicationContext,
+        input,
+        visualSebelum,
+        visualSesudah,
+        bitmapDenah
+    )
+    try {
+        java.io.ByteArrayOutputStream().use { baos ->
+            document.writeTo(baos)
+            baos.toByteArray().takeIf { it.isNotEmpty() }
+        }
+    } finally {
+        document.close()
+    }
+}.getOrNull()
+
+/** Render lalu simpan PDF ke FileProvider cache (plus salinan Downloads); kembalikan Uri `content://` atau null bila gagal. */
+suspend fun generateAndSaveProposalPdf(
+    context: Context,
+    input: ProposalPdfInput,
+    visualSebelum: Bitmap? = null,
+    visualSesudah: Bitmap? = null,
+    bitmapDenah: Bitmap? = null,
+    pdfBytesRenderer: (Context, ProposalPdfInput, Bitmap?, Bitmap?, Bitmap?) -> ByteArray? = ::renderProposalPdfBytes
 ): android.net.Uri? = withContext(Dispatchers.IO) {
     val fileName = buildProposalFileName(input.proposalNumber)
-    runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    val bytes = runCatching {
+        pdfBytesRenderer(context.applicationContext, input, visualSebelum, visualSesudah, bitmapDenah)
+    }.getOrNull() ?: return@withContext null
+    if (bytes.isEmpty()) return@withContext null
+
+    // Simpan salinan ke Downloads (API 29+) atau Documents agar pengguna punya arsip permanen.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        runCatching {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                 put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
@@ -51,31 +83,30 @@ suspend fun generateAndSaveProposalPdf(
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val resolver = context.contentResolver
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: return@runCatching null
-            val document = renderProposalPdf(context.applicationContext, input, visualSebelum, visualSesudah, bitmapDenah)
-            try {
-                resolver.openOutputStream(uri)?.use { out -> document.writeTo(out) }
-                    ?: return@runCatching null
-            } finally {
-                document.close()
+            val mediaUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            if (mediaUri != null) {
+                resolver.openOutputStream(mediaUri)?.use { out -> out.write(bytes) }
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(mediaUri, values, null, null)
             }
-            values.clear()
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-            uri
-        } else {
-            val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
-                ?: context.filesDir
-            val file = File(dir, fileName)
-            val document = renderProposalPdf(context.applicationContext, input, visualSebelum, visualSesudah, bitmapDenah)
-            try {
-                FileOutputStream(file).use { out -> document.writeTo(out) }
-            } finally {
-                document.close()
-            }
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         }
+    } else {
+        runCatching {
+            val docsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                ?: context.filesDir
+            if (!docsDir.exists()) docsDir.mkdirs()
+            FileOutputStream(File(docsDir, fileName)).use { out -> out.write(bytes) }
+        }
+    }
+
+    // Selalu kembalikan content:// FileProvider (res/xml/filepaths.xml -> proposal_cache)
+    // agar lampiran PDF di WhatsApp/chooser selalu mendapat izin baca URI yang sah.
+    runCatching {
+        val cacheDir = File(context.cacheDir, "proposals").apply { if (!exists()) mkdirs() }
+        val cacheFile = File(cacheDir, fileName)
+        FileOutputStream(cacheFile).use { out -> out.write(bytes) }
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cacheFile)
     }.getOrNull()
 }
 
@@ -187,7 +218,8 @@ suspend fun kirimProposalPdfKeWhatsapp(
     rabZonaTeks: List<String> = emptyList(),
     bmpSebelum: Bitmap? = null,
     bmpSesudah: Bitmap? = null,
-    bmpDenah: Bitmap? = null
+    bmpDenah: Bitmap? = null,
+    pdfBytesRenderer: (Context, ProposalPdfInput, Bitmap?, Bitmap?, Bitmap?) -> ByteArray? = ::renderProposalPdfBytes
 ): Boolean {
     val nowMillis = System.currentTimeMillis()
     val fallbackNumber = buildProposalNumber(
@@ -226,7 +258,8 @@ suspend fun kirimProposalPdfKeWhatsapp(
             input = input,
             visualSebelum = loaded.first,
             visualSesudah = loaded.second,
-            bitmapDenah = finalDenah
+            bitmapDenah = finalDenah,
+            pdfBytesRenderer = pdfBytesRenderer
         )
         val text = buildProposalText(input)
         val subject = "Proposal Lanskap SNS - ${uiState.clientName}"

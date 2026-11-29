@@ -132,7 +132,7 @@ fun LandscapeUiState.toProposalPdfInput(
     clientName = clientName,
     clientPhone = clientPhone,
     projectAddress = projectAddress,
-    yardAreaSqm = yardAreaSqm,
+    yardAreaSqm = luasKalkulasiSqm,
     summary = quotationSummary,
     commercials = commercials
 )
