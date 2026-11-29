@@ -1,6 +1,10 @@
 package com.snsnursery.landscapein.ui.ar
 
+import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,11 +27,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddLocationAlt
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.Yard
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -45,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,18 +65,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.snsnursery.landscapein.data.model.PlantItem
-import com.snsnursery.landscapein.ui.denah.ArPoseMeter
-import com.snsnursery.landscapein.ui.denah.DenahArBridge
-import com.snsnursery.landscapein.ui.denah.DenahPoint
-import com.snsnursery.landscapein.ui.denah.DenahSite
-import com.snsnursery.landscapein.ui.denah.siteDenahBawaan
-import com.snsnursery.landscapein.ui.theme.AppCornerRadius
+import coil.imageLoader
+import coil.request.ImageRequest
 import com.google.ar.core.Anchor
 import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Config
@@ -82,35 +86,51 @@ import com.google.ar.core.exceptions.UnavailableDeviceNotCompatibleException
 import com.google.ar.core.exceptions.UnavailableSdkTooOldException
 import com.google.ar.core.exceptions.UnavailableUserDeclinedInstallationException
 import com.google.ar.core.exceptions.UnsupportedConfigurationException
+import com.snsnursery.landscapein.data.model.PlacedElement
+import com.snsnursery.landscapein.data.model.PlantItem
+import com.snsnursery.landscapein.ui.canvas.KanvasHidupSensor
+import com.snsnursery.landscapein.ui.denah.ArPoseMeter
+import com.snsnursery.landscapein.ui.denah.DenahArBridge
+import com.snsnursery.landscapein.ui.denah.DenahPoint
+import com.snsnursery.landscapein.ui.denah.DenahSite
+import com.snsnursery.landscapein.ui.denah.siteDenahBawaan
+import com.snsnursery.landscapein.ui.theme.AppCornerRadius
 import io.github.sceneview.ar.ARSceneView
 import io.github.sceneview.ar.rememberARCameraStream
 import io.github.sceneview.math.Position
+import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Size
+import io.github.sceneview.node.Node
 import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberMaterialLoader
 import io.github.sceneview.rememberModelInstance
 import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.rememberOnGestureListener
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
+import kotlin.math.max
 
 /**
- * G4 — Layar AR nyata pengganti HUD palsu (SceneView 3.6.2 + ARCore).
+ * G4 + 2.5D AI Render AR — Layar AR nyata berbasis SceneView 3.6.2 + ARCore.
  *
- * Alur: cek [ArCoreApk.checkAvailability] → bila [ArSupportStatus.SUPPORTED] buka
- * [ARSceneView] (plane detection + anchors + depth occlusion + light estimation
- * bawaan, Instant Placement untuk tap-cepat); bila tidak, degradasi mulus ke
- * kanvas 2.5D foto lewat [onClose] + pesan alasan.
- *
- * Penempatan: tanaman katalog sebagai model GLB skala nyata bila slot
- * `assets/models/ar/<file>.glb` tersedia, else fallback billboard PNG
- * (`realPhotoResId`) yang sudah ada — lihat [ArPlantCatalog].
- *
- * Tidak menyentuh Gemini/AI, PDF, WA, Room, atau visual layar lain.
+ * Fitur utama:
+ * - Memproyeksikan komposisi objek 2.5D hasil render AI ([placedElements] beserta
+ *   potongan PNG `customPhotoUri`, lapisan kedalaman `zIndex`, skala, dan rotasi)
+ *   langsung ke bidang permukaan nyata di depan kamera HP.
+ * - Setiap objek 2.5D memiliki pivot sumbu-Y (billboard menghadap kamera HP) dan
+ *   parallax kedalaman per lapisan mengikuti pergerakan/kemiringan HP pengguna.
+ * - Penanaman tanaman satuan dari picker AR juga memprioritaskan sprite hasil render AI
+ *   jika tersedia di Kanvas 2.5D, lalu jatuh ke foto real / GLB / ikon katalog.
  */
-private data class ArPlacedNode(
+private data class ArPlacedGroup(
+    val id: String,
     val anchor: Anchor,
-    val plant: PlantItem,
-    val asset: ArPlantAsset,
+    val sprites: List<ArKanvasSpriteSpec>,
+    val isFromKanvasGarden: Boolean,
 )
 
 @Composable
@@ -119,9 +139,11 @@ fun ArPlacementScreen(
     onClose: () -> Unit,
     onApplyToCanvas: (List<PlantItem>) -> Unit,
     modifier: Modifier = Modifier,
-    // R6: jembatan dua arah denah dan AR. Place memunculkan titik di denah
-    // (onPlaceKeDenah), tap denah menandai reticle (reticleDariDenah),
-    // tap-to-measure menjadi polygon + luas ke kalkulasi R1.
+    // Kanvas 2.5D -> AR: daftar elemen aktif hasil render AI / tata letak kanvas.
+    placedElements: List<PlacedElement> = emptyList(),
+    luasLahanSqm: Float = 8.5f,
+    kanvasHidupAktif: Boolean = true,
+    // R6: jembatan dua arah denah dan AR.
     reticleDariDenah: DenahPoint? = null,
     siteDenah: DenahSite = siteDenahBawaan(),
     onPlaceKeDenah: (DenahPoint) -> Unit = {},
@@ -137,7 +159,22 @@ fun ArPlacementScreen(
     var selectedPlant by remember(availablePlants) {
         mutableStateOf(availablePlants.firstOrNull())
     }
-    val placedNodes = remember { mutableStateListOf<ArPlacedNode>() }
+    val placedGroups = remember { mutableStateListOf<ArPlacedGroup>() }
+    var groupSeq by remember { mutableIntStateOf(0) }
+    var hasAutoPlacedKanvas by remember { mutableStateOf(false) }
+    var userClearedGarden by remember { mutableStateOf(false) }
+
+    val kanvasSpecs = remember(placedElements, luasLahanSqm) {
+        ArKanvas25dHelper.mapKanvasKeArSprites(placedElements, luasLahanSqm)
+    }
+
+    // Bersihkan anchor ARCore saat layar AR ditutup.
+    DisposableEffect(Unit) {
+        onDispose {
+            placedGroups.forEach { runCatching { it.anchor.detach() } }
+            placedGroups.clear()
+        }
+    }
 
     // Pemeriksaan ketersediaan ARCore (async — awalnya transient, polling hingga final).
     LaunchedEffect(Unit) {
@@ -166,7 +203,6 @@ fun ArPlacementScreen(
             if (status != ArSupportStatus.TRANSIENT_CHECKING) return@LaunchedEffect
             delay(500)
         }
-        // Masih transient setelah ~6 detik → anggap tak tersedia, degradasi mulus.
         if (supportStatus == ArSupportStatus.TRANSIENT_CHECKING) {
             supportStatus = ArSupportStatus.UNSUPPORTED
             fallbackReason = ArFallbackReason.SESSION_UNAVAILABLE
@@ -175,6 +211,34 @@ fun ArPlacementScreen(
 
     val decision = supportStatus?.let(ArAvailabilityMapper::decide)
         ?: ArModeDecision.CheckingAvailability
+
+    val projectKanvasAtHit: (HitResult) -> Unit = { hit ->
+        if (kanvasSpecs.isNotEmpty()) {
+            runCatching { hit.createAnchor() }.getOrNull()?.let { anchor ->
+                // Ganti proyeksi taman sebelumnya agar tidak menumpuk ganda.
+                val iter = placedGroups.iterator()
+                while (iter.hasNext()) {
+                    val existing = iter.next()
+                    if (existing.isFromKanvasGarden) {
+                        runCatching { existing.anchor.detach() }
+                        iter.remove()
+                    }
+                }
+                groupSeq += 1
+                placedGroups.add(
+                    0,
+                    ArPlacedGroup(
+                        id = "kanvas_$groupSeq",
+                        anchor = anchor,
+                        sprites = kanvasSpecs,
+                        isFromKanvasGarden = true,
+                    ),
+                )
+                hasAutoPlacedKanvas = true
+                userClearedGarden = false
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -186,9 +250,14 @@ fun ArPlacementScreen(
             is ArModeDecision.UseArScene -> {
                 ArSceneContent(
                     availablePlants = availablePlants,
+                    placedElements = placedElements,
+                    kanvasSpecs = kanvasSpecs,
                     selectedPlant = selectedPlant,
                     onSelectPlant = { selectedPlant = it },
-                    placedNodes = placedNodes,
+                    placedGroups = placedGroups,
+                    hasAutoPlacedKanvas = hasAutoPlacedKanvas,
+                    userClearedGarden = userClearedGarden,
+                    initialParallaxAktif = kanvasHidupAktif,
                     reticleDariDenah = reticleDariDenah,
                     siteDenah = siteDenah,
                     titikUkurAr = titikUkurAr,
@@ -199,33 +268,54 @@ fun ArPlacementScreen(
                         fallbackReason = reason
                         supportStatus = ArSupportStatus.UNSUPPORTED
                     },
+                    onProjectKanvasAtReticle = projectKanvasAtHit,
                     onPlaceAtReticle = { hit ->
-                        val plant = selectedPlant
-                        if (plant != null) {
-                            runCatching { hit.createAnchor() }.getOrNull()?.let { anchor ->
-                                placedNodes.add(
-                                    ArPlacedNode(
-                                        anchor = anchor,
+                        if (kanvasSpecs.isNotEmpty() && placedGroups.none { it.isFromKanvasGarden }) {
+                            projectKanvasAtHit(hit)
+                        } else {
+                            val plant = selectedPlant
+                            if (plant != null) {
+                                runCatching { hit.createAnchor() }.getOrNull()?.let { anchor ->
+                                    groupSeq += 1
+                                    val spec = ArKanvas25dHelper.spriteUntukTanamSatuan(
+                                        nodeId = "satuan_$groupSeq",
                                         plant = plant,
-                                        asset = ArPlantCatalog.assetFor(plant),
-                                    ),
-                                )
+                                        placedElements = placedElements,
+                                    )
+                                    placedGroups.add(
+                                        ArPlacedGroup(
+                                            id = "single_$groupSeq",
+                                            anchor = anchor,
+                                            sprites = listOf(spec),
+                                            isFromKanvasGarden = false,
+                                        ),
+                                    )
+                                }
                             }
                         }
-                        // R6: place AR memunculkan titik di denah (meter lahan).
                         poseDariHit(hit)?.let { pose ->
-                            onPlaceKeDenah(DenahArBridge.titikDenahDariPoseAr(pose.xMeter, pose.zMeter, siteDenah))
+                            onPlaceKeDenah(
+                                DenahArBridge.titikDenahDariPoseAr(pose.xMeter, pose.zMeter, siteDenah),
+                            )
                         }
                     },
                     onUndoLast = {
-                        placedNodes.removeLastOrNull()?.anchor?.detach()
+                        placedGroups.removeLastOrNull()?.let { removed ->
+                            runCatching { removed.anchor.detach() }
+                        }
                     },
                     onClearAll = {
-                        placedNodes.forEach { runCatching { it.anchor.detach() } }
-                        placedNodes.clear()
+                        placedGroups.forEach { runCatching { it.anchor.detach() } }
+                        placedGroups.clear()
+                        userClearedGarden = true
                     },
                     onClose = onClose,
-                    onApplyToCanvas = { onApplyToCanvas(placedNodes.map { it.plant }) },
+                    onApplyToCanvas = {
+                        val addedPlants = placedGroups
+                            .filter { !it.isFromKanvasGarden }
+                            .flatMap { group -> group.sprites.map { it.plant } }
+                        onApplyToCanvas(addedPlants)
+                    },
                 )
             }
 
@@ -253,10 +343,16 @@ fun ArPlacementScreen(
 @Composable
 private fun ArSceneContent(
     availablePlants: List<PlantItem>,
+    placedElements: List<PlacedElement>,
+    kanvasSpecs: List<ArKanvasSpriteSpec>,
     selectedPlant: PlantItem?,
     onSelectPlant: (PlantItem) -> Unit,
-    placedNodes: SnapshotStateList<ArPlacedNode>,
+    placedGroups: SnapshotStateList<ArPlacedGroup>,
+    hasAutoPlacedKanvas: Boolean,
+    userClearedGarden: Boolean,
+    initialParallaxAktif: Boolean,
     onFallback: (ArFallbackReason) -> Unit,
+    onProjectKanvasAtReticle: (HitResult) -> Unit,
     onPlaceAtReticle: (HitResult) -> Unit,
     onUndoLast: () -> Unit,
     onClearAll: () -> Unit,
@@ -270,10 +366,42 @@ private fun ArSceneContent(
     onHapusTitikUkur: () -> Unit = {},
     onSelesaikanUkur: () -> Float = { 0f },
 ) {
+    val context = LocalContext.current
     var reticleHit by remember { mutableStateOf<HitResult?>(null) }
     var modeUkur by remember { mutableStateOf(false) }
-    var trackingHint by remember { mutableStateOf("Arahkan kamera ke lantai/tanah hingga grid bidang muncul") }
+    var pivotParallaxAktif by remember(initialParallaxAktif) { mutableStateOf(true) }
+    var trackingHint by remember {
+        mutableStateOf(
+            if (kanvasSpecs.isNotEmpty()) {
+                "Arahkan kamera ke lantai untuk memproyeksikan ${kanvasSpecs.size} objek 2.5D AI"
+            } else {
+                "Arahkan kamera ke lantai/tanah hingga grid bidang muncul"
+            },
+        )
+    }
     var tampilkanHintAwal by remember { mutableStateOf(true) }
+
+    // Filter sensor rotation-vector untuk parallax berlapis mengikuti gerakan HP user.
+    val tiltFilter = remember { ArRelativeTiltFilter() }
+    val sensorAr = remember(context) {
+        KanvasHidupSensor(context) { pitch, roll ->
+            tiltFilter.update(pitch, roll)
+        }
+    }
+    DisposableEffect(pivotParallaxAktif) {
+        if (pivotParallaxAktif) {
+            sensorAr.start()
+        } else {
+            sensorAr.stop()
+            tiltFilter.reset()
+        }
+        onDispose { sensorAr.stop() }
+    }
+
+    // Referensi langsung node SceneView untuk update pivot Y & parallax 60fps tanpa recomposition.
+    val spriteNodesByKey = remember {
+        mutableMapOf<String, Pair<ArKanvasSpriteSpec, Node>>()
+    }
 
     LaunchedEffect(Unit) {
         delay(5000)
@@ -285,14 +413,30 @@ private fun ArSceneContent(
         }
     }
 
+    // Auto-proyeksi taman 2.5D AI saat permukaan lantai pertama kali terkunci.
+    val currentHit = reticleHit
+    LaunchedEffect(currentHit != null, kanvasSpecs.size, hasAutoPlacedKanvas, userClearedGarden) {
+        if (currentHit != null &&
+            kanvasSpecs.isNotEmpty() &&
+            !hasAutoPlacedKanvas &&
+            !userClearedGarden &&
+            placedGroups.none { it.isFromKanvasGarden }
+        ) {
+            onProjectKanvasAtReticle(currentHit)
+        }
+    }
+
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
     val materialLoader = rememberMaterialLoader(engine)
     val cameraStream = rememberARCameraStream(materialLoader)
 
-    // Depth occlusion: oklusi realistis oleh furnitur/dinding nyata.
-    // Support-gated — perangkat tanpa Depth otomatis memakai DISABLED.
     SideEffect { cameraStream.isDepthOcclusionEnabled = true }
+
+    val totalSpritesCount = placedGroups.sumOf { it.sprites.size }
+    val aiSpritesCount = placedGroups.sumOf { g -> g.sprites.count { it.isFromAiRender } }
+    val newlyAddedSinglesCount = placedGroups.count { !it.isFromKanvasGarden }
+    val hasKanvasGroupPlaced = placedGroups.any { it.isFromKanvasGarden }
 
     BoxWithConstraints(
         modifier = modifier
@@ -308,9 +452,6 @@ private fun ArSceneContent(
             modelLoader = modelLoader,
             materialLoader = materialLoader,
             cameraStream = cameraStream,
-            // Plane detection (lantai & dinding), depth occlusion, Instant
-            // Placement tap-cepat, dan estimasi cahaya lingkungan — tanpa
-            // Geospatial (butuh Cloud API key + VPS — sengaja tidak diaktifkan).
             sessionConfiguration = { session, config ->
                 config.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
                 config.depthMode = if (session.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) {
@@ -325,15 +466,54 @@ private fun ArSceneContent(
             onSessionFailed = { exception ->
                 onFallback(exception.toFallbackReason())
             },
-            onSessionUpdated = { _, _ -> },
+            onSessionUpdated = { _, frame ->
+                val camPose = frame.camera.pose.translation
+                val camX = camPose[0]
+                val camZ = camPose[2]
+                val (pitchDelta, rollDelta) = tiltFilter.currentDelta()
+
+                spriteNodesByKey.values.forEach { (spec, node) ->
+                    if (node.parent != null) {
+                        if (pivotParallaxAktif) {
+                            val worldPos = node.worldPosition
+                            val yawDeg = ArKanvas25dHelper.computeBillboardYawDeg(
+                                nodeWorldX = worldPos.x,
+                                nodeWorldZ = worldPos.z,
+                                cameraWorldX = camX,
+                                cameraWorldZ = camZ,
+                            )
+                            node.worldRotation = Rotation(
+                                x = 0f,
+                                y = yawDeg,
+                                z = -spec.baseRotationDeg,
+                            )
+                            val shift = ArKanvas25dHelper.computeParallaxOffsetMeters(
+                                pitchRad = pitchDelta,
+                                rollRad = rollDelta,
+                                depthFactor = spec.depthFactor,
+                            )
+                            node.position = Position(
+                                x = spec.localXMeter + shift.shiftXMeter,
+                                y = (spec.worldHeightMeters / 2f) + shift.shiftYMeter,
+                                z = spec.localZMeter + shift.shiftZMeter,
+                            )
+                        } else {
+                            node.rotation = Rotation(x = 0f, y = 0f, z = -spec.baseRotationDeg)
+                            node.position = Position(
+                                x = spec.localXMeter,
+                                y = spec.worldHeightMeters / 2f,
+                                z = spec.localZMeter,
+                            )
+                        }
+                    }
+                }
+            },
             onGestureListener = rememberOnGestureListener(
                 onSingleTapConfirmed = { _, _ ->
                     reticleHit?.let(onPlaceAtReticle)
                 },
             ),
         ) {
-            // Kursor penempatan di tengah layar: hit-test tiap frame, auto-hide
-            // bila tak ada bidang (anak tidak dirender saat hit null).
             HitResultNode(
                 hitTest = { frame ->
                     frame.hitTest(centerXPx, centerYPx)
@@ -345,18 +525,24 @@ private fun ArSceneContent(
                         }
                         ?.also { hit ->
                             reticleHit = hit
-                            trackingHint =
-                                "Bidang terkunci, ketuk untuk menanam " +
-                                (selectedPlant?.commonName ?: "tanaman")
+                            trackingHint = when {
+                                kanvasSpecs.isNotEmpty() && !hasKanvasGroupPlaced ->
+                                    "Bidang terkunci, ketuk untuk proyeksi Taman 2.5D AI (${kanvasSpecs.size} objek)"
+                                else ->
+                                    "Bidang terkunci, ketuk untuk tanam ${selectedPlant?.commonName ?: "tanaman"}"
+                            }
                         }
                         ?: run {
                             reticleHit = null
-                            trackingHint = "Arahkan kamera ke lantai/tanah hingga grid bidang muncul"
+                            trackingHint = if (kanvasSpecs.isNotEmpty()) {
+                                "Arahkan kamera ke lantai untuk melihat Taman 2.5D AI"
+                            } else {
+                                "Arahkan kamera ke lantai/tanah hingga grid bidang muncul"
+                            }
                             null
                         }
                 },
             ) {
-                // Cakram penanda tipis di atas permukaan (cyan semi-transparan).
                 val reticleMaterial = remember(materialLoader) {
                     materialLoader.createColorInstance(0x6600BCD4)
                 }
@@ -371,51 +557,71 @@ private fun ArSceneContent(
                 )
             }
 
-            // Tanaman yang sudah di-anchor: GLB skala nyata bila tersedia,
-            // else billboard PNG fallback.
-            placedNodes.forEach { placed ->
-                key(placed.anchor) {
-                    val modelInstance = rememberModelInstance(
-                        modelLoader,
-                        placed.asset.glbAssetPath,
-                    )
-                    AnchorNode(anchor = placed.anchor) {
-                        if (modelInstance != null) {
-                            ModelNode(
-                                modelInstance = modelInstance,
-                                scaleToUnits = placed.asset.realWorldHeightMeters,
-                                centerOrigin = Position(x = 0f, y = -1f, z = 0f),
-                            )
-                        } else {
-                            ArBillboardFallback(asset = placed.asset)
+            // Render semua grup anchor (komposisi Taman 2.5D AI & tanaman satuan).
+            placedGroups.forEach { group ->
+                key(group.id) {
+                    AnchorNode(anchor = group.anchor) {
+                        group.sprites.forEach { spec ->
+                            val nodeKey = "${group.id}_${spec.elementId}"
+                            key(nodeKey) {
+                                DisposableEffect(nodeKey) {
+                                    onDispose { spriteNodesByKey.remove(nodeKey) }
+                                }
+                                Node(
+                                    position = Position(
+                                        x = spec.localXMeter,
+                                        y = spec.worldHeightMeters / 2f,
+                                        z = spec.localZMeter,
+                                    ),
+                                    rotation = Rotation(
+                                        x = 0f,
+                                        y = 0f,
+                                        z = -spec.baseRotationDeg,
+                                    ),
+                                    apply = {
+                                        spriteNodesByKey[nodeKey] = spec to this
+                                    },
+                                ) {
+                                    Ar25dSpriteContent(
+                                        spec = spec,
+                                        modelLoader = modelLoader,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Penanda bidik tengah layar berbasis status tracking (terkunci = hijau primer, mencari = putih)
+        // Reticle tengah layar.
         val reticleTerkunci = reticleHit != null
-        val warnaReticle = if (reticleTerkunci) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.72f)
+        val warnaReticle = if (reticleTerkunci) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            Color.White.copy(alpha = 0.72f)
+        }
         Canvas(
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(56.dp)
-                .testTag("ar_center_reticle")
+                .testTag("ar_center_reticle"),
         ) {
             val radius = size.minDimension / 2f
             drawCircle(
                 color = warnaReticle,
                 radius = radius,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (reticleTerkunci) 3.dp.toPx() else 2.dp.toPx())
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = if (reticleTerkunci) 3.dp.toPx() else 2.dp.toPx(),
+                ),
             )
             drawCircle(
                 color = warnaReticle,
-                radius = if (reticleTerkunci) 4.dp.toPx() else 2.5.dp.toPx()
+                radius = if (reticleTerkunci) 4.dp.toPx() else 2.5.dp.toPx(),
             )
         }
 
-        // Bar atas: kembali + status tracking + aksi hapus + panduan awal 5 detik.
+        // Bar atas: kembali + status tracking + toggle pivot/parallax + undo.
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -428,38 +634,45 @@ private fun ArSceneContent(
             ) {
                 Surface(
                     shape = RoundedCornerShape(AppCornerRadius),
-                    color = Color.Black.copy(alpha = 0.6f),
-                    modifier = Modifier.testTag("ar_back_button").clickable(onClick = onClose),
+                    color = Color.Black.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .testTag("ar_back_button")
+                        .clickable(onClick = onClose),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            Icons.Default.ArrowBack,
+                            Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Kembali ke kanvas",
                             tint = Color.White,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Kanvas", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text(
+                            "Kanvas",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = RoundedCornerShape(AppCornerRadius),
-                    color = Color.Black.copy(alpha = 0.6f),
+                    color = Color.Black.copy(alpha = 0.65f),
                     modifier = Modifier.weight(1f),
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        val aiTag = if (aiSpritesCount > 0) " • $aiSpritesCount Objek AI" else ""
                         Text(
-                            text = "$trackingHint (${placedNodes.size} tertanam)",
+                            text = "$trackingHint ($totalSpritesCount tampil$aiTag)",
                             fontSize = 11.sp,
                             color = Color.White,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        // R6: tap denah memunculkan reticle AR (target meter lahan).
                         if (reticleDariDenah != null) {
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
@@ -472,16 +685,62 @@ private fun ArSceneContent(
                         }
                     }
                 }
-                if (placedNodes.isNotEmpty()) {
+                if (placedGroups.isNotEmpty()) {
                     Spacer(modifier = Modifier.width(8.dp))
                     IconButton(
                         onClick = onUndoLast,
                         modifier = Modifier
                             .size(40.dp)
-                            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(AppCornerRadius))
+                            .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(AppCornerRadius))
                             .testTag("ar_undo_button"),
                     ) {
-                        Icon(Icons.Default.Undo, contentDescription = "Urungkan terakhir", tint = Color.White)
+                        Icon(
+                            Icons.Default.Undo,
+                            contentDescription = "Urungkan terakhir",
+                            tint = Color.White,
+                        )
+                    }
+                }
+            }
+
+            // Chip indikator & toggle 2.5D Pivot + Parallax.
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (pivotParallaxAktif) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
+                    } else {
+                        Color.Black.copy(alpha = 0.65f)
+                    },
+                    modifier = Modifier
+                        .testTag("ar_pivot_parallax_chip")
+                        .clickable { pivotParallaxAktif = !pivotParallaxAktif },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Default.Autorenew,
+                            contentDescription = "Pivot dan Parallax 2.5D",
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = if (pivotParallaxAktif) {
+                                "2.5D Pivot & Parallax: Aktif"
+                            } else {
+                                "2.5D Pivot & Parallax: Diam"
+                            },
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
                     }
                 }
             }
@@ -489,7 +748,7 @@ private fun ArSceneContent(
             AnimatedVisibility(
                 visible = tampilkanHintAwal,
                 enter = fadeIn(),
-                exit = fadeOut()
+                exit = fadeOut(),
             ) {
                 Surface(
                     shape = RoundedCornerShape(AppCornerRadius),
@@ -497,25 +756,29 @@ private fun ArSceneContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp)
-                        .testTag("ar_onboarding_hint")
+                        .testTag("ar_onboarding_hint"),
                 ) {
                     Text(
-                        text = "Gerakkan kamera perlahan ke permukaan tanah atau teras agar titik penanaman mengunci otomatis.",
+                        text = if (kanvasSpecs.isNotEmpty()) {
+                            "Arahkan kamera ke lantai teras/halaman: taman 2.5D hasil render AI otomatis tampil dan mengikuti gerakan HP."
+                        } else {
+                            "Gerakkan kamera perlahan ke permukaan tanah atau teras agar titik penanaman mengunci otomatis."
+                        },
                         fontSize = 11.sp,
                         color = Color.White,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
             }
         }
 
-        // Bar bawah: katalog + tanam + terapkan.
+        // Bar bawah: proyeksi Taman 2.5D AI + katalog tanaman (pakai sprite AI jika ada) + ukur lahan.
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.55f))
+                .background(Color.Black.copy(alpha = 0.62f))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Row(
@@ -527,6 +790,9 @@ private fun ArSceneContent(
             ) {
                 availablePlants.forEach { plant ->
                     val isSelected = plant.id == selectedPlant?.id
+                    val aiSpriteUri = remember(plant.id, placedElements) {
+                        ArKanvas25dHelper.resolvePreferredSpriteUri(plant.id, placedElements)
+                    }
                     Card(
                         shape = RoundedCornerShape(AppCornerRadius),
                         colors = CardDefaults.cardColors(
@@ -542,27 +808,63 @@ private fun ArSceneContent(
                             .clickable { onSelectPlant(plant) },
                     ) {
                         Column(modifier = Modifier.padding(8.dp)) {
-                            val photo = plant.realPhotoResId
-                            if (photo != null) {
-                                androidx.compose.foundation.Image(
-                                    painter = androidx.compose.ui.res.painterResource(id = photo),
-                                    contentDescription = plant.commonName,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(56.dp)
-                                        .clip(RoundedCornerShape(AppCornerRadius)),
-                                    contentScale = ContentScale.Crop,
-                                )
-                            } else {
-                                AsyncImage(
-                                    model = plant.imageUrl ?: plant.drawableResId,
-                                    contentDescription = plant.commonName,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(56.dp)
-                                        .clip(RoundedCornerShape(AppCornerRadius)),
-                                    contentScale = ContentScale.Crop,
-                                )
+                            Box {
+                                val visualModel: Any = when {
+                                    aiSpriteUri != null -> aiSpriteUri
+                                    plant.realPhotoResId != null -> plant.realPhotoResId
+                                    !plant.imageUrl.isNullOrBlank() -> plant.imageUrl
+                                    else -> plant.drawableResId
+                                }
+                                if (visualModel is Int) {
+                                    androidx.compose.foundation.Image(
+                                        painter = painterResource(id = visualModel),
+                                        contentDescription = plant.commonName,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(56.dp)
+                                            .clip(RoundedCornerShape(AppCornerRadius)),
+                                        contentScale = ContentScale.Crop,
+                                    )
+                                } else {
+                                    AsyncImage(
+                                        model = visualModel,
+                                        contentDescription = plant.commonName,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(56.dp)
+                                            .clip(RoundedCornerShape(AppCornerRadius)),
+                                        contentScale = ContentScale.Crop,
+                                    )
+                                }
+                                if (aiSpriteUri != null) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .testTag("ar_ai_badge_${plant.id}"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                Icons.Default.AutoAwesome,
+                                                contentDescription = "Objek 2.5D Render AI",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(9.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(2.dp))
+                                            Text(
+                                                "2.5D AI",
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -578,6 +880,36 @@ private fun ArSceneContent(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            // Tombol proyeksi / pindah seluruh komposisi Taman 2.5D dari Kanvas.
+            if (kanvasSpecs.isNotEmpty() && !modeUkur) {
+                Button(
+                    onClick = { reticleHit?.let(onProjectKanvasAtReticle) },
+                    enabled = reticleHit != null,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                    ),
+                    shape = RoundedCornerShape(AppCornerRadius),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .testTag("ar_kanvas_project_button"),
+                ) {
+                    Icon(Icons.Default.Yard, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (hasKanvasGroupPlaced) {
+                            "Pindahkan Taman 2.5D (${kanvasSpecs.size} Objek) ke Bidik"
+                        } else {
+                            "Pasang Taman 2.5D AI (${kanvasSpecs.size} Objek)"
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
 
             // R6: tap-to-measure AR menjadi polygon + luas ke kalkulasi R1.
             val (ukurPolygon, ukurLuas) = remember(titikUkurAr, siteDenah) {
@@ -595,6 +927,7 @@ private fun ArSceneContent(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -615,16 +948,16 @@ private fun ArSceneContent(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (reticleHit != null && selectedPlant != null) {
-                            "Tanam ${selectedPlant.commonName} di Sini"
+                            "Tanam ${selectedPlant.commonName}"
                         } else {
                             "Tanam di Sini"
                         },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        maxLines = 1,
                     )
                 }
-                if (placedNodes.isNotEmpty() && !modeUkur) {
+                if (newlyAddedSinglesCount > 0 && !modeUkur) {
                     OutlinedButton(
                         onClick = onApplyToCanvas,
                         shape = RoundedCornerShape(AppCornerRadius),
@@ -635,14 +968,19 @@ private fun ArSceneContent(
                     ) {
                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Terapkan ${placedNodes.size} ke kanvas", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Terapkan $newlyAddedSinglesCount ke kanvas",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Baris ukur: mulai, tambah titik, hapus titik, selesai.
+            // Baris ukur lahan.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -712,7 +1050,7 @@ private fun ArSceneContent(
                 }
             }
 
-            if (placedNodes.isNotEmpty()) {
+            if (placedGroups.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedButton(
                     onClick = onClearAll,
@@ -732,31 +1070,140 @@ private fun ArSceneContent(
 }
 
 /**
- * Billboard PNG fallback: quad tegak setinggi dunia nyata dari drawable
- * `real_*`, dipakai bila slot GLB belum dikapalkan / gagal dimuat.
- *
- * Receiver [io.github.sceneview.NodeScope] agar bisa dipanggil dari dalam
- * `AnchorNode { ... }` (yang juga ber-receiver NodeScope pewaris SceneScope).
+ * Render satu objek 2.5D di dalam node AR:
+ * 1. Bila [ArKanvasSpriteSpec.spriteUri] ada (`customPhotoUri` hasil crop render AI),
+ *    muat menjadi Bitmap + `ImageNode(bitmap = ...)` agar yang tampil di AR benar-benar
+ *    objek tanaman hasil render AI (bukan ikon katalog).
+ * 2. Bila tidak ada sprite AI lokal tetapi ada URL katalog, muat via Coil ke Bitmap.
+ * 3. Bila keduanya tidak tersedia, cek model GLB opsional atau fallback billboard drawable `real_*`.
  */
 @Composable
-private fun io.github.sceneview.NodeScope.ArBillboardFallback(
-    asset: ArPlantAsset,
+private fun io.github.sceneview.NodeScope.Ar25dSpriteContent(
+    spec: ArKanvasSpriteSpec,
+    modelLoader: io.github.sceneview.loaders.ModelLoader,
 ) {
     val context = LocalContext.current
-    val quadSize = remember(asset) {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeResource(context.resources, asset.fallbackDrawableRes, bounds)
-        val aspect = if (bounds.outHeight > 0) {
-            bounds.outWidth.toFloat() / bounds.outHeight.toFloat()
-        } else {
-            1f
+    var loadedBitmap by remember(spec.spriteUri, spec.imageUrl) { mutableStateOf<Bitmap?>(null) }
+    var loadAttempted by remember(spec.spriteUri, spec.imageUrl) { mutableStateOf(false) }
+
+    LaunchedEffect(spec.spriteUri, spec.imageUrl) {
+        loadAttempted = false
+        val bmp = when {
+            !spec.spriteUri.isNullOrBlank() -> decodeArSpriteBitmap(context, spec.spriteUri)
+            !spec.imageUrl.isNullOrBlank() -> loadRemoteSpriteBitmap(context, spec.imageUrl)
+            else -> null
         }
-        Size(asset.realWorldHeightMeters * aspect, asset.realWorldHeightMeters)
+        loadedBitmap = bmp
+        loadAttempted = true
     }
-    ImageNode(
-        imageResId = asset.fallbackDrawableRes,
-        size = quadSize,
-    )
+
+    val activeBitmap = loadedBitmap
+    if (activeBitmap != null) {
+        val aspect = remember(activeBitmap) {
+            val h = activeBitmap.height.coerceAtLeast(1)
+            (activeBitmap.width.toFloat() / h.toFloat()).coerceIn(0.35f, 2.5f)
+        }
+        ImageNode(
+            bitmap = activeBitmap,
+            size = Size(spec.worldHeightMeters * aspect, spec.worldHeightMeters),
+        )
+    } else if (loadAttempted || (spec.spriteUri.isNullOrBlank() && spec.imageUrl.isNullOrBlank())) {
+        val asset = remember(spec.plant.id, spec.fallbackDrawableRes) {
+            ArPlantCatalog.assetFor(spec.plant)
+        }
+        val modelInstance = if (!spec.isFromAiRender) {
+            rememberModelInstance(modelLoader, asset.glbAssetPath)
+        } else {
+            null
+        }
+        if (modelInstance != null) {
+            ModelNode(
+                modelInstance = modelInstance,
+                scaleToUnits = spec.worldHeightMeters,
+                centerOrigin = Position(x = 0f, y = -1f, z = 0f),
+            )
+        } else {
+            val quadSize = remember(spec.fallbackDrawableRes, spec.worldHeightMeters) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeResource(context.resources, spec.fallbackDrawableRes, bounds)
+                val aspect = if (bounds.outHeight > 0) {
+                    (bounds.outWidth.toFloat() / bounds.outHeight.toFloat()).coerceIn(0.35f, 2.5f)
+                } else {
+                    1f
+                }
+                Size(spec.worldHeightMeters * aspect, spec.worldHeightMeters)
+            }
+            ImageNode(
+                imageResId = spec.fallbackDrawableRes,
+                size = quadSize,
+            )
+        }
+    }
+}
+
+/**
+ * Decode PNG/JPEG sprite hasil crop AI (`file://`, `content://`, atau path lokal)
+ * menjadi [Bitmap] ARGB_8888 berukuran aman (maks [maxDimensionPx] px) di Dispatchers.IO.
+ */
+internal suspend fun decodeArSpriteBitmap(
+    context: Context,
+    uriString: String,
+    maxDimensionPx: Int = 512,
+): Bitmap? = withContext(Dispatchers.IO) {
+    runCatching {
+        val parsed = Uri.parse(uriString)
+        fun openInput(): InputStream? = when (parsed.scheme?.lowercase()) {
+            null, "", "file" -> {
+                val path = parsed.path ?: uriString
+                val f = File(path)
+                if (f.exists() && f.canRead()) FileInputStream(f) else null
+            }
+            else -> context.contentResolver.openInputStream(parsed)
+        }
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        openInput()?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+
+        var sample = 1
+        while (max(bounds.outWidth / sample, bounds.outHeight / sample) > maxDimensionPx * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = openInput()?.use { BitmapFactory.decodeStream(it, null, opts) }
+            ?: return@runCatching null
+
+        val maxSide = max(decoded.width, decoded.height)
+        if (maxSide > maxDimensionPx && maxSide > 0) {
+            val ratio = maxDimensionPx.toFloat() / maxSide.toFloat()
+            val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
+            val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
+            val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+            if (scaled != decoded) decoded.recycle()
+            scaled
+        } else {
+            decoded
+        }
+    }.getOrNull()
+}
+
+private suspend fun loadRemoteSpriteBitmap(
+    context: Context,
+    imageUrl: String,
+    maxDimensionPx: Int = 512,
+): Bitmap? = withContext(Dispatchers.IO) {
+    runCatching {
+        val req = ImageRequest.Builder(context)
+            .data(imageUrl)
+            .size(maxDimensionPx)
+            .allowHardware(false)
+            .build()
+        val result = context.imageLoader.execute(req)
+        (result.drawable as? BitmapDrawable)?.bitmap
+    }.getOrNull()
 }
 
 @Composable
@@ -814,7 +1261,11 @@ private fun ArStatusMessage(
                         .height(44.dp)
                         .testTag("ar_status_back_button"),
                 ) {
-                    Text("Kembali ke kanvas 2.5D foto", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Kembali ke kanvas 2.5D foto",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }

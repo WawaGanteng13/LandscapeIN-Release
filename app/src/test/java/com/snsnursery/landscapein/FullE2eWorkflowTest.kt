@@ -86,6 +86,7 @@ class FullE2eWorkflowTest {
     private lateinit var db: LandscapeDatabase
     private lateinit var catalog: SnsNurseryRepository
     private lateinit var projectRepo: ProjectRepository
+    private lateinit var vmStore: androidx.lifecycle.ViewModelStore
     private lateinit var vm: LandscapeViewModel
 
     @Before
@@ -97,16 +98,21 @@ class FullE2eWorkflowTest {
         catalog = SnsNurseryRepository()
         projectRepo = ProjectRepository(db, catalog)
         runBlocking { projectRepo.ensureSeeded() }
+        vmStore = androidx.lifecycle.ViewModelStore()
         vm = LandscapeViewModel(
             repository = catalog,
             savedStateHandle = SavedStateHandle(),
             projectRepository = projectRepo,
             renderPngStore = com.snsnursery.landscapein.ui.session.FileRenderPngStore(context)
         )
+        vmStore.put("e2e_vm", vm)
     }
 
     @After
     fun tearDown() {
+        vmStore.clear()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        Thread.sleep(40)
         db.close()
     }
 
@@ -483,6 +489,8 @@ class FullE2eWorkflowTest {
             MyApplicationTheme {
                 ArPlacementScreen(
                     availablePlants = uiState.availablePlants,
+                    placedElements = uiState.placedElements,
+                    luasLahanSqm = uiState.luasKalkulasiSqm,
                     onClose = {},
                     onApplyToCanvas = {}
                 )

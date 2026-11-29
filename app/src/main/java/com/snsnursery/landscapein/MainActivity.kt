@@ -788,9 +788,16 @@ fun MainLandscapeApp(
                     if (uiState.isArCameraMode) {
                         ArPlacementScreen(
                             availablePlants = uiState.availablePlants,
+                            placedElements = uiState.placedElements,
+                            luasLahanSqm = uiState.luasKalkulasiSqm,
+                            kanvasHidupAktif = uiState.kanvasHidupAktif,
                             onClose = { viewModel.toggleArCameraMode() },
                             onApplyToCanvas = { plants ->
-                                plants.forEach { viewModel.addPlantToCanvas(it) }
+                                plants.forEach { plant ->
+                                    val spriteUri = com.snsnursery.landscapein.ui.ar.ArKanvas25dHelper
+                                        .resolvePreferredSpriteUri(plant.id, uiState.placedElements)
+                                    viewModel.addPlantToCanvas(plant, customPhotoUri = spriteUri)
+                                }
                                 viewModel.toggleArCameraMode()
                             },
                             // R6: dua arah denah dan AR + ukur ke kalkulasi R1.
