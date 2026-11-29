@@ -26,29 +26,35 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,11 +113,23 @@ fun LandscapeCanvasView(
     // lapisan dikali faktor kedalaman zIndex (persiapan renderer 3D).
     parallaxAktif: Boolean = false,
     parallaxXDp: Float = 0f,
-    parallaxYDp: Float = 0f
+    parallaxYDp: Float = 0f,
+    onPilihSemua: () -> Unit = {},
+    onUbahSkalaGrup: (Float) -> Unit = {},
+    onRequestReplaceByPrompt: (Set<String>) -> Unit = {}
 ) {
-    var showTransformPanel by remember { mutableStateOf(false) }
+    var showTransformPanel by remember { mutableStateOf(uiState.selectedIds.isNotEmpty()) }
+    LaunchedEffect(uiState.selectedIds) {
+        showTransformPanel = uiState.selectedIds.isNotEmpty()
+    }
     val konteksKanvas = androidx.compose.ui.platform.LocalContext.current
     val sentuhan = LocalViewConfiguration.current
+    val currentModeGrup by rememberUpdatedState(uiState.modeGrup)
+    val currentSelectedIds by rememberUpdatedState(uiState.selectedIds)
+    val currentOnSelectElement by rememberUpdatedState(onSelectElement)
+    val currentOnToggleTambahSeleksi by rememberUpdatedState(onToggleTambahSeleksi)
+    val currentOnUpdatePosition by rememberUpdatedState(onUpdatePosition)
+    val currentOnPindahGrup by rememberUpdatedState(onPindahGrup)
 
     BoxWithConstraints(
         modifier = modifier
@@ -237,6 +255,8 @@ fun LandscapeCanvasView(
 
             val scaledSizeDp = baseSizeDp * element.scale
 
+            val currentElement by rememberUpdatedState(element)
+
             Box(
                 modifier = Modifier
                     .offset {
@@ -249,22 +269,21 @@ fun LandscapeCanvasView(
                         IntOffset(posX.roundToInt(), posY.roundToInt())
                     }
                     .size(scaledSizeDp)
-                    .pointerInput(element.id, element.isLocked) {
-                        // U3: satu detector per elemen. Dua modifier pointerInput
-                        // terpisah (drag + tap) berebut konsumsi sentuhan sehingga
-                        // seret macet; versi gabungan ini memilih saat sentuh,
-                        // mengonsumsi sentuh agar penanda batal pilih induk tidak
-                        // ikut menyala, lalu menyeret sampai jari diangkat.
+                    .pointerInput(element.id, canvasWidthPx, canvasHeightPx) {
+                        // Satu detector per elemen yang membedakan ketuk vs seret:
+                        // - Ketuk saat mode grup ON: tambah/hapus dari grup seleksi.
+                        // - Ketuk saat mode grup OFF: pilih elemen tunggal.
+                        // - Seret saat >1 terpilih & elemen bagian dari grup: geser seluruh grup!
+                        // - Seret elemen tunggal tak terkunci: geser elemen tersebut.
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
-                            if (uiState.modeGrup) onToggleTambahSeleksi(element.id)
-                            else onSelectElement(element.id)
-                            showTransformPanel = true
-                            var posX = element.xRatio
-                            var posY = element.yRatio
+                            var posX = currentElement.xRatio
+                            var posY = currentElement.yRatio
                             var totalSeret = Offset.Zero
                             var menyeret = false
+                            var seretGrup = false
+                            var sudahPilihSaatSeret = false
                             var selesai = false
                             while (!selesai) {
                                 val event = awaitPointerEvent()
@@ -275,15 +294,46 @@ fun LandscapeCanvasView(
                                     totalSeret += jumlahSeret
                                     if (!menyeret && totalSeret.getDistance() > sentuhan.touchSlop) {
                                         menyeret = true
+                                        seretGrup = currentSelectedIds.size > 1 &&
+                                            currentSelectedIds.contains(currentElement.id)
+                                        if (!seretGrup && !currentSelectedIds.contains(currentElement.id)) {
+                                            currentOnSelectElement(currentElement.id)
+                                            sudahPilihSaatSeret = true
+                                        }
+                                        showTransformPanel = true
                                     }
-                                    if (menyeret && !element.isLocked) {
-                                        change.consume()
-                                        posX += jumlahSeret.x / canvasWidthPx
-                                        posY += jumlahSeret.y / canvasHeightPx
-                                        onUpdatePosition(element.id, posX, posY)
+                                    if (menyeret) {
+                                        if (seretGrup) {
+                                            change.consume()
+                                            if (canvasWidthPx > 0f && canvasHeightPx > 0f) {
+                                                currentOnPindahGrup(
+                                                    jumlahSeret.x / canvasWidthPx,
+                                                    jumlahSeret.y / canvasHeightPx
+                                                )
+                                            }
+                                        } else if (!currentElement.isLocked) {
+                                            change.consume()
+                                            if (!sudahPilihSaatSeret && !currentSelectedIds.contains(currentElement.id)) {
+                                                currentOnSelectElement(currentElement.id)
+                                                sudahPilihSaatSeret = true
+                                            }
+                                            if (canvasWidthPx > 0f && canvasHeightPx > 0f) {
+                                                posX += jumlahSeret.x / canvasWidthPx
+                                                posY += jumlahSeret.y / canvasHeightPx
+                                                currentOnUpdatePosition(currentElement.id, posX, posY)
+                                            }
+                                        }
                                     }
                                 }
                                 if (event.changes.all { !it.pressed }) selesai = true
+                            }
+                            if (!menyeret) {
+                                if (currentModeGrup) {
+                                    currentOnToggleTambahSeleksi(currentElement.id)
+                                } else {
+                                    currentOnSelectElement(currentElement.id)
+                                }
+                                showTransformPanel = true
                             }
                         }
                     }
@@ -454,8 +504,78 @@ fun LandscapeCanvasView(
             }
         }
 
+        // 5b. Bilah seleksi cepat di atas kanvas (Pilih Grup & Pilih Semua taman)
+        if (uiState.placedElements.isNotEmpty() && !uiState.isArCameraMode) {
+            Surface(
+                shape = RoundedCornerShape(AppCornerRadius),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                tonalElevation = 4.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 10.dp)
+                    .testTag("canvas_selection_bar")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = uiState.modeGrup,
+                        onClick = { onSetModeGrup(!uiState.modeGrup) },
+                        label = {
+                            Text(
+                                text = if (uiState.modeGrup) "Grup Aktif" else "Pilih Grup",
+                                fontSize = 11.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Layers,
+                                contentDescription = "Mode pilih grup",
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
+                        modifier = Modifier
+                            .height(30.dp)
+                            .testTag("canvas_mode_grup_chip")
+                    )
+                    FilterChip(
+                        selected = uiState.selectedIds.size == uiState.placedElements.size &&
+                            uiState.placedElements.size > 1,
+                        onClick = onPilihSemua,
+                        label = {
+                            Text(
+                                text = "Pilih Semua (${uiState.placedElements.size})",
+                                fontSize = 11.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.DoneAll,
+                                contentDescription = "Pilih semua tanaman taman",
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
+                        modifier = Modifier
+                            .height(30.dp)
+                            .testTag("canvas_select_all_chip")
+                    )
+                }
+            }
+        }
+
         // 6. Selected Element Quick Floating Action Bar
         // D5: panel grup bila >1 terpilih (panel satuan menyusut).
+        val grupTerpilih = remember(uiState.placedElements, uiState.selectedIds) {
+            uiState.placedElements.filter { uiState.selectedIds.contains(it.id) }
+        }
+        val rataSkalaGrup = remember(grupTerpilih) {
+            val terbuka = grupTerpilih.filterNot { it.isLocked }
+            val sumber = if (terbuka.isNotEmpty()) terbuka else grupTerpilih
+            if (sumber.isEmpty()) 1f else sumber.map { it.scale }.average().toFloat()
+        }
+
         AnimatedVisibility(
             visible = uiState.selectedIds.size > 1 && showTransformPanel,
             enter = fadeIn(),
@@ -480,7 +600,12 @@ fun LandscapeCanvasView(
                         onNudge = { dx, dy -> onPindahGrup(dx, dy) },
                         onHapus = onHapusGrup,
                         onKunci = onKunciGrup,
-                        onBubar = onBubarSeleksi
+                        onBubar = onBubarSeleksi,
+                        rataSkala = rataSkalaGrup,
+                        onUbahSkalaGrup = onUbahSkalaGrup,
+                        onGantiPromptGrup = { onRequestReplaceByPrompt(uiState.selectedIds) },
+                        onPilihSemua = onPilihSemua,
+                        totalElemen = uiState.placedElements.size
                     )
                 }
             }
@@ -544,7 +669,7 @@ fun LandscapeCanvasView(
                                 )
                             }
 
-                            // Quick In-Painting Swap Button
+                            // Quick In-Painting Swap Button (Katalog)
                             Button(
                                 onClick = { onRequestReplaceElement(selectedElement.id) },
                                 colors = ButtonDefaults.buttonColors(
@@ -557,11 +682,26 @@ fun LandscapeCanvasView(
                                     .testTag("in_painting_swap_button")
                             ) {
                                 Icon(Icons.Default.SwapHoriz, contentDescription = "Ganti Tanaman", modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
                                 Text("Ganti", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
 
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+
+                            // Ganti tanaman terpilih via chat prompt AI
+                            OutlinedButton(
+                                onClick = { onRequestReplaceByPrompt(setOf(selectedElement.id)) },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .testTag("single_ganti_prompt_button")
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = "Ganti via prompt AI", modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("Prompt", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+
+                            Spacer(modifier = Modifier.width(4.dp))
 
                             IconButton(
                                 onClick = { onRemoveElement(selectedElement.id) },
@@ -621,13 +761,14 @@ fun LandscapeCanvasView(
                                 modifier = Modifier.width(65.dp)
                             )
                             Slider(
-                                value = selectedElement.scale,
+                                value = selectedElement.scale.coerceIn(0.4f, 2.8f),
                                 onValueChange = { onUpdateScale(selectedElement.id, it) },
-                                valueRange = 0.4f..2.5f,
+                                valueRange = 0.4f..2.8f,
                                 enabled = !selectedElement.isLocked,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(28.dp),
+                                    .height(28.dp)
+                                    .testTag("single_scale_slider"),
                                 colors = SliderDefaults.colors(
                                     thumbColor = MaterialTheme.colorScheme.primary,
                                     activeTrackColor = MaterialTheme.colorScheme.primary

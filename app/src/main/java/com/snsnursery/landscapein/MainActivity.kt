@@ -835,7 +835,10 @@ fun MainLandscapeApp(
                             onBubarSeleksi = { viewModel.bubarSeleksi() },
                             parallaxAktif = uiState.kanvasHidupAktif,
                             parallaxXDp = parallaxHidup.x,
-                            parallaxYDp = parallaxHidup.y
+                            parallaxYDp = parallaxHidup.y,
+                            onPilihSemua = { viewModel.pilihSemuaElemen() },
+                            onUbahSkalaGrup = { viewModel.skalaGrup(it) },
+                            onRequestReplaceByPrompt = { ids -> viewModel.bukaDialogGantiPrompt(ids) }
                         )
 
                         // Status kanvas: memuat saat saran disiapkan
@@ -1100,6 +1103,101 @@ fun MainLandscapeApp(
                 }
             },
             onBatal = { viewModel.batalGantiAi() }
+        )
+    }
+
+    // Ganti tanaman tunggal atau grup terpilih melalui chat prompt AI.
+    if (uiState.gantiPromptTargetIds.isNotEmpty()) {
+        val targetElemen = uiState.placedElements.filter {
+            uiState.gantiPromptTargetIds.contains(it.id)
+        }
+        val katalogGabungan = (uiState.availablePlants + viewModel.repository.getAllInternalPlants())
+            .distinctBy { it.id }
+        val saranCepat = remember(katalogGabungan) {
+            com.snsnursery.landscapein.ui.canvas.PromptGantiTanamanHelper.saranPromptCepat(katalogGabungan)
+        }
+        val tunggalId = if (targetElemen.size == 1) targetElemen.first().id else null
+
+        com.snsnursery.landscapein.ui.canvas.GantiPromptDialog(
+            namaTarget = targetElemen.map { it.plant.commonName },
+            saranCepat = saranCepat,
+            sedangMemproses = uiState.sedangGantiPrompt,
+            onKirimPrompt = { promptTeks ->
+                val targetIds = uiState.gantiPromptTargetIds
+                uiScope.launch {
+                    viewModel.setSedangGantiPrompt(true)
+                    val terbuka = targetElemen.filterNot { it.isLocked }
+                    val tanamanBaru = com.snsnursery.landscapein.ui.canvas.PromptGantiTanamanHelper
+                        .uraiTanamanDariPrompt(promptTeks, katalogGabungan)
+                    if (terbuka.isEmpty() || tanamanBaru == null) {
+                        viewModel.terapkanGantiPrompt(targetIds, promptTeks, null, tanamanBaru)
+                        return@launch
+                    }
+                    val dasar = viewModel.ambilRenderTerakhir()?.bitmap
+                    val refId = tanamanBaru.realPhotoResId ?: tanamanBaru.drawableResId
+                    val referensi = runCatching {
+                        android.graphics.BitmapFactory.decodeResource(appContext.resources, refId)
+                    }.getOrNull()
+
+                    if (dasar == null || referensi == null) {
+                        viewModel.terapkanGantiPrompt(targetIds, promptTeks, null, tanamanBaru)
+                        return@launch
+                    }
+
+                    val mask = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val areaList = terbuka.map { el ->
+                            val kotak = MaskGanti.kotakDariElemen(
+                                el.xRatio, el.yRatio, el.scale,
+                                el.plant.category, dasar.width, dasar.height
+                            )
+                            kotak to MaskGanti.dilasiUntukLebar(kotak.kanan - kotak.kiri)
+                        }
+                        if (areaList.size == 1) {
+                            MaskGanti.rasterMask(
+                                dasar.width, dasar.height,
+                                areaList.first().first, areaList.first().second
+                            )
+                        } else {
+                            MaskGanti.rasterMaskGabungan(dasar.width, dasar.height, areaList)
+                        }
+                    }
+                    val namaA = terbuka.map { it.plant.commonName }.distinct().joinToString(", ")
+                    val tetangga = uiState.placedElements
+                        .filterNot { targetIds.contains(it.id) }
+                        .take(3)
+                        .map { it.plant.commonName }
+
+                    when (val hasil = backendGanti.renderGanti(
+                        GantiRequest(
+                            gambarDasar = dasar,
+                            mask = mask,
+                            referensiB = referensi,
+                            namaA = namaA,
+                            namaB = tanamanBaru.commonName,
+                            tetangga = tetangga,
+                            catatanPrompt = promptTeks
+                        )
+                    )) {
+                        is RenderResult.Sukses -> {
+                            val komposit = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                KompositRevisi.gabung(dasar, hasil.bitmap, mask, featherPx = 8)
+                            }
+                            viewModel.terapkanGantiPrompt(targetIds, promptTeks, komposit, tanamanBaru)
+                        }
+                        else -> {
+                            viewModel.terapkanGantiPrompt(targetIds, promptTeks, null, tanamanBaru)
+                        }
+                    }
+                }
+            },
+            onBatal = { viewModel.tutupDialogGantiPrompt() },
+            onBukaKatalog = tunggalId?.let { id ->
+                {
+                    viewModel.tutupDialogGantiPrompt()
+                    pendingReplaceElementId = id
+                    viewModel.setShowPlantCatalogSheet(true)
+                }
+            }
         )
     }
 

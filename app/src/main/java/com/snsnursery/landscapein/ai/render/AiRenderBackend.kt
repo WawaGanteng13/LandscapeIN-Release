@@ -103,6 +103,7 @@ interface AiRenderBackend {
  * @param namaA nama katalog tanaman yang diganti (exact-string).
  * @param namaB nama katalog tanaman pengganti (exact-string).
  * @param tetangga nama tetangga + struktur sebagai jangkar mati.
+ * @param catatanPrompt instruksi chat bebas pengguna untuk detail gaya/ukuran.
  */
 data class GantiRequest(
     val gambarDasar: Bitmap,
@@ -110,5 +111,6 @@ data class GantiRequest(
     val referensiB: Bitmap,
     val namaA: String,
     val namaB: String,
-    val tetangga: List<String> = emptyList()
+    val tetangga: List<String> = emptyList(),
+    val catatanPrompt: String = ""
 )

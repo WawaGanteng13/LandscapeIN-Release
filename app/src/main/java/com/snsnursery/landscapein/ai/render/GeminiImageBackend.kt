@@ -250,10 +250,17 @@ class GeminiImageBackend(
             sys.labelGambar(2, sys.PERAN_PETA_ZONA) to ("image/jpeg" to maskB64),
             sys.labelGambar(3, sys.PERAN_REFERENSI) to ("image/jpeg" to refB64)
         )
-        val badan = rakitBadanGanti(
-            lampiran,
+        val promptGanti = if (request.catatanPrompt.isBlank()) {
             MaskGanti.rakitPromptGanti(request.namaA, request.namaB, request.tetangga)
-        )
+        } else {
+            MaskGanti.rakitPromptGanti(
+                request.namaA,
+                request.namaB,
+                request.tetangga,
+                request.catatanPrompt
+            )
+        }
+        val badan = rakitBadanGanti(lampiran, promptGanti)
         val hasil = try {
             posDenganCobaUlang(badan)
         } catch (t: Throwable) {

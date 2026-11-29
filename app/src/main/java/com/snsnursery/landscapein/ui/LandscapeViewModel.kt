@@ -241,6 +241,9 @@ data class LandscapeUiState(
     val showPlantCatalogSheet: Boolean = false,
     // Ganti-AI: non-null = dialog konfirmasi "ganti A jadi B?" tampil.
     val gantiAi: GantiAiUiState? = null,
+    // Ganti via chat prompt (tunggal maupun grup terpilih).
+    val gantiPromptTargetIds: Set<String> = emptySet(),
+    val sedangGantiPrompt: Boolean = false,
     val showAiDialog: Boolean = false,
     val showAdminDashboard: Boolean = false,
     val showConsultNowDialog: Boolean = false,
@@ -1077,6 +1080,20 @@ class LandscapeViewModel(
         }
     }
 
+    /** Pilih seluruh elemen taman di kanvas sebagai satu grup. */
+    fun pilihSemuaElemen() {
+        val semuaIds = _uiState.value.placedElements.map { it.id }.toSet()
+        if (semuaIds.isEmpty()) return
+        _uiState.update {
+            it.copy(
+                selectedIds = semuaIds,
+                selectedElementId = semuaIds.firstOrNull(),
+                modeGrup = true,
+                lastFeedbackMessage = "${semuaIds.size} tanaman dipilih bersama."
+            )
+        }
+    }
+
     /**
      * Pindah grup: delta sama ke semua terpilih via jalur satuan
      * [updateElementPosition] (jepit + sirkulasi + kunci per elemen).
@@ -1088,6 +1105,58 @@ class LandscapeViewModel(
             updateElementPosition(id, el.xRatio + dx, el.yRatio + dy)
         }
         persistDesignAsync()
+    }
+
+    /**
+     * Ubah ukuran seluruh elemen terpilih yang tidak terkunci secara
+     * proporsional menuju skala rata-rata [targetScale] (0.4f..2.8f).
+     */
+    fun skalaGrup(targetScale: Float) {
+        val ids = _uiState.value.selectedIds
+        if (ids.isEmpty()) return
+        val terbuka = _uiState.value.placedElements.filter { ids.contains(it.id) && !it.isLocked }
+        if (terbuka.isEmpty()) {
+            _uiState.update {
+                it.copy(lastFeedbackMessage = "Elemen terpilih terkunci. Buka kunci dulu untuk mengubah skala.")
+            }
+            return
+        }
+        val targetTerjepit = targetScale.coerceIn(0.4f, 2.8f)
+        val rataKini = terbuka.map { it.scale }.average().toFloat().coerceAtLeast(0.1f)
+        val faktor = targetTerjepit / rataKini
+        _uiState.update { state ->
+            val updated = state.placedElements.map { el ->
+                if (ids.contains(el.id) && !el.isLocked) {
+                    el.copy(scale = (el.scale * faktor).coerceIn(0.4f, 2.8f))
+                } else el
+            }
+            state.copy(placedElements = updated)
+        }
+        persistDesignAsync()
+        recalculateQuotation()
+    }
+
+    /** Tambah/kurangi skala seluruh elemen terpilih yang tidak terkunci. */
+    fun ubahSkalaGrupDelta(delta: Float) {
+        val ids = _uiState.value.selectedIds
+        if (ids.isEmpty()) return
+        val terbuka = _uiState.value.placedElements.filter { ids.contains(it.id) && !it.isLocked }
+        if (terbuka.isEmpty()) {
+            _uiState.update {
+                it.copy(lastFeedbackMessage = "Elemen terpilih terkunci. Buka kunci dulu untuk mengubah skala.")
+            }
+            return
+        }
+        _uiState.update { state ->
+            val updated = state.placedElements.map { el ->
+                if (ids.contains(el.id) && !el.isLocked) {
+                    el.copy(scale = (el.scale + delta).coerceIn(0.4f, 2.8f))
+                } else el
+            }
+            state.copy(placedElements = updated)
+        }
+        persistDesignAsync()
+        recalculateQuotation()
     }
 
     /** Hapus semua terpilih; RAB dihitung ulang; seleksi bubar. */
@@ -1299,6 +1368,141 @@ class LandscapeViewModel(
         val fotoLahan = ambilRenderTerakhir()?.fotoLahan ?: fotoLahanUntukRender()
         catatHasilRender(Uri.parse(fotoLahan), TEMPLATE_GANTI_UI, bitmap)
         _uiState.update { it.copy(gantiAi = null) }
+    }
+
+    // ---- Ganti via Chat Prompt (tunggal atau grup terpilih) ----
+
+    /** Buka dialog ganti tanaman via chat prompt untuk satu atau banyak elemen. */
+    fun bukaDialogGantiPrompt(elementIds: Set<String>) {
+        val valid = elementIds.filter { id -> _uiState.value.placedElements.any { it.id == id } }.toSet()
+        if (valid.isEmpty()) return
+        _uiState.update {
+            it.copy(
+                gantiPromptTargetIds = valid,
+                sedangGantiPrompt = false,
+                showPlantCatalogSheet = false
+            )
+        }
+    }
+
+    /** Tutup dialog ganti via chat prompt. */
+    fun tutupDialogGantiPrompt() {
+        _uiState.update {
+            it.copy(gantiPromptTargetIds = emptySet(), sedangGantiPrompt = false)
+        }
+    }
+
+    /** Tandai proses AI inpainting untuk ganti prompt sedang berjalan/selesai. */
+    fun setSedangGantiPrompt(aktif: Boolean) {
+        _uiState.update { it.copy(sedangGantiPrompt = aktif) }
+    }
+
+    /**
+     * Terapkan penggantian satu tanaman atau grup terpilih berdasarkan chat
+     * prompt pengguna. Mengurai prompt menjadi tanaman katalog/tentatif AI,
+     * memotong sprite 2.5D segar bila [hasilBitmap] tersedia, memperbarui
+     * elemen kanvas (elemen terkunci dilewati), lalu menghitung ulang RAB.
+     */
+    fun terapkanGantiPrompt(
+        targetIds: Set<String>,
+        prompt: String,
+        hasilBitmap: Bitmap? = null,
+        tanamanTerurai: PlantItem? = null
+    ): PlantItem? {
+        if (kanvasTerkunci()) {
+            tolakAksiTerkunci("Ganti tanaman via prompt")
+            tutupDialogGantiPrompt()
+            return null
+        }
+        val stateKini = _uiState.value
+        val targetElemen = stateKini.placedElements.filter { targetIds.contains(it.id) }
+        if (targetElemen.isEmpty()) {
+            tutupDialogGantiPrompt()
+            return null
+        }
+        val terbuka = targetElemen.filterNot { it.isLocked }
+        if (terbuka.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    gantiPromptTargetIds = emptySet(),
+                    sedangGantiPrompt = false,
+                    lastFeedbackMessage = "Elemen terpilih terkunci. Buka kunci dulu untuk mengganti tanaman."
+                )
+            }
+            return null
+        }
+        val katalogLengkap = (stateKini.availablePlants + repository.getAllInternalPlants())
+            .distinctBy { it.id }
+        val baru = tanamanTerurai
+            ?: com.snsnursery.landscapein.ui.canvas.PromptGantiTanamanHelper
+                .uraiTanamanDariPrompt(prompt, katalogLengkap)
+        if (baru == null) {
+            _uiState.update {
+                it.copy(
+                    sedangGantiPrompt = false,
+                    lastFeedbackMessage = "Tulis nama tanaman atau perintah ganti yang jelas."
+                )
+            }
+            return null
+        }
+        if (!baru.isInternalInventory) {
+            repository.upsertTanamanAi(baru)
+        }
+        if (!baru.isInternalInventory || baru.needsAdminQuote) {
+            trackSourcingRequest(baru)
+        }
+
+        val spritePerId = mutableMapOf<String, String?>()
+        if (hasilBitmap != null && hasilBitmap.width > 0 && hasilBitmap.height > 0) {
+            for (el in terbuka) {
+                val kotakPx = MaskGanti.kotakDariElemen(
+                    el.xRatio,
+                    el.yRatio,
+                    el.scale,
+                    el.plant.category,
+                    hasilBitmap.width,
+                    hasilBitmap.height
+                )
+                val kotakRasio = KotakRasio(
+                    kiri = (kotakPx.kiri / hasilBitmap.width).coerceIn(0f, 1f),
+                    atas = (kotakPx.atas / hasilBitmap.height).coerceIn(0f, 1f),
+                    kanan = (kotakPx.kanan / hasilBitmap.width).coerceIn(0f, 1f),
+                    bawah = (kotakPx.bawah / hasilBitmap.height).coerceIn(0f, 1f)
+                )
+                spritePerId[el.id] = potongDanSimpanSprite(hasilBitmap, kotakRasio, "prompt_ganti")
+            }
+        }
+
+        val terbukaIds = terbuka.map { it.id }.toSet()
+        val pesanSukses = if (terbukaIds.size == 1) {
+            "Tanaman diganti menjadi ${baru.commonName} via prompt."
+        } else {
+            "${terbukaIds.size} tanaman grup diganti menjadi ${baru.commonName} via prompt."
+        }
+
+        _uiState.update { state ->
+            val updated = state.placedElements.map { el ->
+                if (terbukaIds.contains(el.id)) {
+                    el.copy(
+                        plant = baru,
+                        customPhotoUri = spritePerId[el.id]
+                    )
+                } else el
+            }
+            state.copy(
+                placedElements = updated,
+                gantiPromptTargetIds = emptySet(),
+                sedangGantiPrompt = false,
+                lastFeedbackMessage = pesanSukses
+            )
+        }
+        if (hasilBitmap != null) {
+            val fotoLahan = ambilRenderTerakhir()?.fotoLahan ?: fotoLahanUntukRender()
+            catatHasilRender(Uri.parse(fotoLahan), TEMPLATE_GANTI_UI, hasilBitmap)
+        }
+        persistDesignAsync()
+        recalculateQuotation()
+        return baru
     }
 
     fun removeElement(elementId: String) {

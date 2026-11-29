@@ -87,6 +87,34 @@ object MaskGanti {
     }
 
     /**
+     * Raster mask biner gabungan [w]x[h] untuk seleksi grup: putih di seluruh
+     * kotak dalam [areaList] (masing-masing dengan dilasinya), hitam di luar.
+     */
+    fun rasterMaskGabungan(w: Int, h: Int, areaList: List<Pair<Kotak, Int>>): Bitmap {
+        val keluar = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val batas = areaList.map { (kotak, dilasiPx) ->
+            val kiri = (kotak.kiri - dilasiPx).coerceAtLeast(0f).toInt()
+            val atas = (kotak.atas - dilasiPx).coerceAtLeast(0f).toInt()
+            val kanan = (kotak.kanan + dilasiPx).coerceAtMost(w.toFloat()).toInt()
+            val bawah = (kotak.bawah + dilasiPx).coerceAtMost(h.toFloat()).toInt()
+            intArrayOf(kiri, atas, kanan, bawah)
+        }
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                var putih = false
+                for (b in batas) {
+                    if (x in b[0] until b[2] && y in b[1] until b[3]) {
+                        putih = true
+                        break
+                    }
+                }
+                keluar.setPixel(x, y, if (putih) Color.WHITE else Color.BLACK)
+            }
+        }
+        return keluar
+    }
+
+    /**
      * Prompt locking ganti: nama B exact-string, tetangga + dinding
      * sebagai jangkar mati (anti-bleed), cahaya dikunci, delta-only.
      */
@@ -98,5 +126,20 @@ object MaskGanti {
             "Dead anchors that must stay pixel-identical: $jangkar. " +
             "Lighting locked: $KUNCI_CAHAYA. " +
             "Change ONLY the masked region; keep every other pixel identical."
+    }
+
+    /**
+     * Varian prompt ganti dengan instruksi chat bebas pengguna agar warna,
+     * bentuk, atau nuansa penggantian sesuai permintaan di chat.
+     */
+    fun rakitPromptGanti(
+        namaA: String,
+        namaB: String,
+        tetangga: List<String>,
+        catatanPrompt: String
+    ): String {
+        val dasar = rakitPromptGanti(namaA, namaB, tetangga)
+        val catatan = catatanPrompt.trim().take(240)
+        return if (catatan.isBlank()) dasar else "$dasar User chat instruction: $catatan."
     }
 }
