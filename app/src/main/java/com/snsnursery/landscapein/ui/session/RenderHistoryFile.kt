@@ -21,10 +21,20 @@ interface RenderHistoryStore {
 /**
  * T3 — Implementasi file nyata [RenderHistoryStore] di internal storage.
  */
-class RenderHistoryFile(context: Context) : RenderHistoryStore {
+class RenderHistoryFile : RenderHistoryStore {
 
-    private val dir: File = File(context.filesDir, "render").apply { mkdirs() }
-    private val berkas: File = File(dir, "history.json")
+    private val berkas: File
+
+    /** Produksi: berkas global lama (`render/history.json`). */
+    constructor(context: Context) : this(
+        File(File(context.filesDir, "render").apply { mkdirs() }, "history.json")
+    )
+
+    /** Lane 1: berkas lingkup tenant/proyek (mis. `tenants/{t}/{p}/history.json`). */
+    constructor(berkas: File) {
+        berkas.parentFile?.mkdirs()
+        this.berkas = berkas
+    }
 
     override fun simpan(daftar: List<RenderTersimpan>) {
         runCatching {

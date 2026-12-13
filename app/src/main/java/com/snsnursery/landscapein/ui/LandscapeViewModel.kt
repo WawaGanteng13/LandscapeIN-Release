@@ -13,13 +13,14 @@ import com.snsnursery.landscapein.ai.YardAnalysisResult
 import com.snsnursery.landscapein.ai.render.MAKS_RIWAYAT_RENDER
 import com.snsnursery.landscapein.ai.render.RenderStyleTemplates
 import com.snsnursery.landscapein.ai.render.RenderTurn
-import com.snsnursery.landscapein.data.local.SeedData
+import com.snsnursery.landscapein.data.tenant.TenantRegistry
 import com.snsnursery.landscapein.ui.session.ChatSessionSnapshot
 import com.snsnursery.landscapein.ai.IdentifikasiCocok
 import com.snsnursery.landscapein.ai.render.CodecGambar
 import com.snsnursery.landscapein.ui.session.RenderPngStore
 import com.snsnursery.landscapein.ui.session.RenderTersimpan
 import com.snsnursery.landscapein.ui.session.RenderHistoryStore
+import com.snsnursery.landscapein.ui.session.ProjectScopedStores
 import com.snsnursery.landscapein.ui.session.SessionStore
 import com.snsnursery.landscapein.data.local.entity.SourcingRequestEntity
 import com.snsnursery.landscapein.data.model.ClimateFilter
@@ -233,6 +234,8 @@ data class LandscapeUiState(
     // Folder proyek: daftar + aktif + drawer (kosong = demo bawaan).
     val daftarProyek: List<com.snsnursery.landscapein.data.local.entity.ProjectEntity> = emptyList(),
     val proyekAktifId: String = "",
+    // Lane 1: tenant aktif untuk lingkup store (default = tenant bawaan).
+    val tenantAktifId: String = TenantRegistry.DEFAULT_TENANT_ID,
     val tampilkanDrawerProyek: Boolean = false,
     // G3/G5 — diisi dari DataStore (default = perilaku aplikasi saat ini).
     val csWhatsappNumber: String = UserPrefsRepository.DEFAULT_CS_WHATSAPP,
@@ -298,6 +301,8 @@ class LandscapeViewModel(
     // (projectId aktif + uri sumber). Null = tanpa salin (perilaku lama,
     // aman untuk uji JVM). Produksi: bungkus FotoProyekStore.salin.
     private val penyalinFoto: ((String, android.net.Uri) -> String?)? = null,
+    // Lane 1: pintu lingkup tenant/proyek. Null = perilaku lama (aman untuk uji JVM).
+    private val scopedStores: ProjectScopedStores? = null,
     // Pustaka inspirasi multi-sumber: null = tanpa persistensi berkas (aman untuk uji JVM).
     private val inspirationStore: InspirationStore? = null
 ) : ViewModel() {
@@ -464,8 +469,10 @@ class LandscapeViewModel(
                 }
                 // G5: nomor CS WhatsApp selalu dari DataStore (bukan hardcoded dialog).
                 _uiState.update { it.copy(csWhatsappNumber = prefs.csWhatsappNumber.first()) }
-                // Folder proyek: id aktif tersimpan (kosong = demo bawaan).
+                // Folder proyek: id aktif tersimpan (kosong = belum pilih; tanpa tulis demo).
                 _uiState.update { it.copy(proyekAktifId = prefs.activeProjectId.first()) }
+                // Lane 1: tenant aktif tersimpan (kosong = tenant bawaan).
+                _uiState.update { it.copy(tenantAktifId = prefs.activeTenantId.first()) }
                 recalculateQuotation()
             }
             // Folder proyek: daftar proyek untuk drawer (thumbnail = render terakhir).
@@ -492,12 +499,55 @@ class LandscapeViewModel(
         requestDate = row.requestDate
     )
 
-    /** Tulis balik kanvas ke proyek demo (tanpa mengumpulkan Flow-nya agar tak berputar). */
+    // ---- Lane 1: resolusi store lingkup tenant/proyek ----
+
+    /** Tenant aktif (kosong = bawaan). */
+    private fun tenantAktif(): String =
+        _uiState.value.tenantAktifId.ifBlank { TenantRegistry.DEFAULT_TENANT_ID }
+
+    /**
+     * Sesi lingkup aktif. Bila provider absen = warisan [sessionStore];
+     * bila proyek belum dipilih = null (tanpa tulis global/demo).
+     */
+    private fun sesiAktif(): SessionStore? {
+        val scoped = scopedStores ?: return sessionStore
+        val proyek = _uiState.value.proyekAktifId
+        if (proyek.isBlank()) return null
+        return runCatching { scoped.sesi(tenantAktif(), proyek) }.getOrNull()
+    }
+
+    /** PNG render lingkup aktif (aturan sama dengan [sesiAktif]). */
+    private fun pngAktif(): RenderPngStore? {
+        val scoped = scopedStores ?: return renderPngStore
+        val proyek = _uiState.value.proyekAktifId
+        if (proyek.isBlank()) return null
+        return runCatching { scoped.pngRender(tenantAktif(), proyek) }.getOrNull()
+    }
+
+    /** Metadata riwayat lingkup aktif (aturan sama dengan [sesiAktif]). */
+    private fun histAktif(): RenderHistoryStore? {
+        val scoped = scopedStores ?: return renderHistory
+        val proyek = _uiState.value.proyekAktifId
+        if (proyek.isBlank()) return null
+        return runCatching { scoped.riwayatRender(tenantAktif(), proyek) }.getOrNull()
+    }
+
+    /** Lampiran lingkup aktif; null bila provider absen / proyek belum dipilih. */
+    private fun lampiranAktif(): com.snsnursery.landscapein.data.project.LampiranProyekStore? {
+        val scoped = scopedStores ?: return null
+        val proyek = _uiState.value.proyekAktifId
+        if (proyek.isBlank()) return null
+        return runCatching { scoped.lampiran(tenantAktif(), proyek) }.getOrNull()
+    }
+
+    /** Tulis balik kanvas ke proyek AKTIF. Id kosong = tak ada tulis (tanpa fallback demo). */
     private fun persistDesignAsync() {
         val repo = projectRepository ?: return
+        val proyek = _uiState.value.proyekAktifId
+        if (proyek.isBlank()) return
         val snapshot = _uiState.value.placedElements
         viewModelScope.launch {
-            runCatching { repo.replaceDesignElements(SeedData.DEMO_PROJECT_ID, snapshot) }
+            runCatching { repo.replaceDesignElements(proyek, snapshot) }
         }
     }
 
@@ -554,7 +604,7 @@ class LandscapeViewModel(
 
     /** Simpan potret sesi chat; sinkron agar deterministik di uji JVM. */
     private fun persistSession() {
-        val store = sessionStore ?: return
+        val store = sesiAktif() ?: return
         val s = _uiState.value
         runCatching {
             store.save(
@@ -588,7 +638,7 @@ class LandscapeViewModel(
 
     /** Pulihkan potret sesi bila ada; dipanggil setelah restoreTransientState. */
     private fun restoreChatSession() {
-        val snap = sessionStore?.load() ?: return
+        val snap = sesiAktif()?.load() ?: return
         _uiState.update { state ->
             state.copy(
                 keinginanChat = snap.keinginan,
@@ -614,7 +664,7 @@ class LandscapeViewModel(
 
     /** T3: pulihkan riwayat render dari PNG tersimpan (maks 3); gagal baca = lewati. */
     private fun restoreRiwayatRender(snap: ChatSessionSnapshot) {
-        val png = renderPngStore ?: return
+        val png = pngAktif() ?: return
         if (snap.daftarRenderTersimpan.isEmpty()) return
         val pulih = snap.daftarRenderTersimpan.mapNotNull { meta ->
             val bitmap = runCatching { png.muat(meta.namaPng) }.getOrNull() ?: return@mapNotNull null
@@ -631,8 +681,8 @@ class LandscapeViewModel(
      * gate persetujuan dibuka kembali agar kanvas terbuka pasca kill-app.
      */
     private fun restoreRiwayatRenderDariBerkas() {
-        val png = renderPngStore ?: return
-        val hist = renderHistory ?: return
+        val png = pngAktif() ?: return
+        val hist = histAktif() ?: return
         val daftar = runCatching { hist.muat() }.getOrDefault(emptyList())
         if (daftar.isEmpty()) return
         val pulih = daftar.mapNotNull { meta ->
@@ -702,14 +752,15 @@ class LandscapeViewModel(
         // Picker-bind: salin URI picker mentah ke penyimpanan milik aplikasi
         // agar foto tetap terbaca pasca restart (izin baca picker sementara).
         // Gagal salin = null (perilaku lama via customImageUri).
+        // Picker-bind: salin URI picker ke penyimpanan milik aplikasi.
+        // Id proyek diteruskan apa adanya (bisa kosong); sanitasi direktori
+        // milik store yang memetakan kosong ke folder aman. Tanpa fallback
+        // id demo di sini: lingkup ditentukan pemanggil/pabrik.
         val fotoPath = if (type == "custom" && customUri != null) {
             val penyalin = penyalinFoto
             if (penyalin == null) null else
             runCatching {
-                val proyek = _uiState.value.proyekAktifId.ifBlank {
-                    com.snsnursery.landscapein.data.local.SeedData.DEMO_PROJECT_ID
-                }
-                penyalin(proyek, android.net.Uri.parse(customUri))
+                penyalin(_uiState.value.proyekAktifId, android.net.Uri.parse(customUri))
             }.getOrNull()
         } else null
         // U3: ganti foto lahan mengulang alur render-dulu dari awal.
@@ -1829,7 +1880,13 @@ class LandscapeViewModel(
      * Proyek baru mulai dari chat kosong; riwayat proyek lama tidak
      * terbawa (turns per proyek di Room belum dihidrasi ke UiState).
      */
-    fun resetChatUntukProyek() {
+    /**
+     * Reset chat saat ganti proyek. [simpanSesi] = tulis sesi yang sedang
+     * berjalan ke lingkupnya dulu; [hapusBerkasRiwayat] = hapus berkas
+     * PNG/metadata lingkup AKTIF. Ganti proyek memakai (false, false) agar
+     * riwayat proyek lain utuh; reset eksplisit memakai default (true, true).
+     */
+    fun resetChatUntukProyek(simpanSesi: Boolean = true, hapusBerkasRiwayat: Boolean = true) {
         savedStateHandle[SS_APPROVED] = false
         resetRenderInline()
         _uiState.update {
@@ -1854,10 +1911,12 @@ class LandscapeViewModel(
                 tampilkanDialogSetuju2 = false
             )
         }
-        runCatching { renderPngStore?.hapusSemua() }
-        runCatching { renderHistory?.hapus() }
+        if (hapusBerkasRiwayat) {
+            runCatching { pngAktif()?.hapusSemua() }
+            runCatching { histAktif()?.hapus() }
+        }
         recalculateQuotation()
-        persistSession()
+        if (simpanSesi) persistSession()
     }
 
     /**
@@ -2102,7 +2161,7 @@ class LandscapeViewModel(
         prefix: String
     ): String? {
         if (renderBitmap == null) return null
-        val pngStore = renderPngStore ?: return null
+        val pngStore = pngAktif() ?: return null
         val sprite = CropRenderSprite.potongSpriteDenganTepiHalus(renderBitmap, kotak)
             ?: return null
         val nama = "sprite_${prefix}_${UUID.randomUUID().toString().take(8)}.png"
@@ -2607,20 +2666,25 @@ class LandscapeViewModel(
     }
 
     /**
-     * Ganti proyek aktif: muat elemen proyek itu dari Room.
+     * Ganti proyek aktif: selamatkan sesi lingkup LAMA, reset in-memory
+     * TANPA menghapus berkas lingkup (history proyek lain utuh), lalu muat
+     * elemen Room + hidrasi sesi/riwayat lingkup BARU.
      * Tanpa repo (mode in-memory lama) hanya ganti id + tutup drawer.
      * Chat selalu di-reset dulu (bubble inline, approval, turns,
      * identifikasi) agar riwayat proyek lama tidak terbawa.
      */
     fun pilihProyekAktif(projectId: String) {
         val repo = projectRepository
-        resetChatUntukProyek()
+        // Lane 1: selamatkan sesi lingkup lama sebelum reset.
+        persistSession()
+        resetChatUntukProyek(simpanSesi = false, hapusBerkasRiwayat = false)
         if (repo == null) {
             _uiState.update { it.copy(proyekAktifId = projectId, tampilkanDrawerProyek = false) }
             return
         }
         viewModelScope.launch {
             runCatching { userPrefs?.setActiveProjectId(projectId) }
+            val tenant = tenantAktif()
             val elemen = runCatching { repo.placedElementsSnapshot(projectId) }.getOrDefault(emptyList())
             val proyek = _uiState.value.daftarProyek.find { it.id == projectId }
                 ?: runCatching { repo.projects.first().find { it.id == projectId } }.getOrNull()
@@ -2639,29 +2703,84 @@ class LandscapeViewModel(
                     lastFeedbackMessage = "Proyek dibuka."
                 )
             }
+            // Lane 1: hidrasi sesi + riwayat lingkup baru (bila tersimpan).
+            pulihkanSesiLingkup(tenant, projectId)
             recalculateQuotation()
             persistDesignAsync()
         }
     }
 
-    /** Buat proyek baru lalu jadikan aktif. */
+    /**
+     * Lane 1: hidrasi sesi + riwayat render lingkup (tenant, proyek) yang
+     * baru dipilih. Elemen kanvas tetap dari Room (sudah dimuat pemanggil);
+     * snapshot hanya mengisi draf chat/foto/status + riwayat render.
+     * Lingkup kosong = tetap kosong (tidak menyentuh lingkup lain).
+     */
+    private fun pulihkanSesiLingkup(tenantId: String, projectId: String) {
+        val scoped = scopedStores ?: return
+        val snap = runCatching { scoped.sesi(tenantId, projectId).load() }.getOrNull()
+        if (snap != null) {
+            _uiState.update { state ->
+                state.copy(
+                    keinginanChat = snap.keinginan,
+                    templateTerpilihId = snap.templateIdPilih,
+                    referensiUri = snap.referensiUri,
+                    customImageUri = snap.fotoUri,
+                    fotoLahanPath = snap.fotoPath,
+                    backgroundType = snap.backgroundType,
+                    polygonAreaTanam = snap.polygonAreaTanam,
+                    areaTanamEfektifSqm = AreaTanamHelper.luasEfektifSqm(
+                        snap.polygonAreaTanam, snap.yardAreaSqm
+                    ),
+                    renderDisetujui = snap.renderDisetujui,
+                    currentWorkflowStep = snap.workflowStep,
+                    yardAreaSqm = snap.yardAreaSqm,
+                    daftarZonaTanam = snap.daftarZonaTanam
+                )
+            }
+            restoreRiwayatRender(snap)
+        } else {
+            // Tanpa snapshot sesi: hidrasi dari berkas riwayat lingkup
+            // (history.json + PNG) bila ada.
+            val daftar = runCatching {
+                scoped.riwayatRender(tenantId, projectId).muat()
+            }.getOrDefault(emptyList())
+            if (daftar.isEmpty()) return
+            val pulih = daftar.mapNotNull { meta ->
+                if (meta.namaPng.isBlank()) return@mapNotNull null
+                val bitmap = runCatching {
+                    scoped.pngRender(tenantId, projectId).muat(meta.namaPng)
+                }.getOrNull() ?: return@mapNotNull null
+                RenderTurn(fotoLahan = meta.fotoLahan, templateId = meta.templateId, bitmap = bitmap)
+            }.takeLast(MAKS_RIWAYAT_RENDER)
+            if (pulih.isEmpty()) return
+            // PNG terbaca = bukti render pernah dicatat; buka gate kanvas.
+            savedStateHandle[SS_APPROVED] = true
+            _uiState.update { it.copy(riwayatRender = pulih, renderDisetujui = true) }
+        }
+        recalculateQuotation()
+    }
+
+    /** Buat proyek baru di tenant aktif lalu jadikan aktif. */
     fun buatProyekBaru(namaKlien: String = "Klien Baru") {
         val repo = projectRepository ?: return
         viewModelScope.launch {
-            val id = runCatching { repo.buatProyekBaru(namaKlien) }.getOrNull() ?: return@launch
+            val tenant = tenantAktif()
+            val id = runCatching { repo.buatProyekBaru(tenant, namaKlien) }.getOrNull() ?: return@launch
             pilihProyekAktif(id)
         }
     }
 
     /**
-     * Hapus proyek (cascade: elemen + turns ikut hilang). Proyek demo
-     * dilindungi agar selalu ada jangkar.
+     * Hapus proyek (cascade: elemen + turns ikut hilang). Proyek terakhir
+     * dilindungi agar selalu ada jangkar (pengganti proteksi demo Lane 1).
      */
     fun hapusProyek(projectId: String) {
         val repo = projectRepository ?: return
-        if (projectId == com.snsnursery.landscapein.data.local.SeedData.DEMO_PROJECT_ID) {
+        val daftar = _uiState.value.daftarProyek
+        if (daftar.size <= 1 && daftar.any { it.id == projectId }) {
             _uiState.update {
-                it.copy(lastFeedbackMessage = "Proyek demo tidak bisa dihapus.")
+                it.copy(lastFeedbackMessage = "Proyek terakhir tidak bisa dihapus.")
             }
             return
         }
@@ -2704,8 +2823,8 @@ class LandscapeViewModel(
     /** Kosongkan riwayat render (mis. setelah ganti foto lahan). */
     fun bersihkanRiwayatRender() {
         _uiState.update { it.copy(riwayatRender = emptyList()) }
-        runCatching { renderPngStore?.hapusSemua() }
-        runCatching { renderHistory?.hapus() }
+        runCatching { pngAktif()?.hapusSemua() }
+        runCatching { histAktif()?.hapus() }
         persistSession()
     }
 
@@ -2714,7 +2833,7 @@ class LandscapeViewModel(
      * selaras posisi. Gagal tulis = lewati (riwayat in-memory tetap jalan).
      */
     private fun simpanPngRiwayat() {
-        val png = renderPngStore ?: return
+        val png = pngAktif() ?: return
         val riwayat = _uiState.value.riwayatRender
         runCatching {
             png.hapusSemua()
@@ -2729,7 +2848,7 @@ class LandscapeViewModel(
      * selaras dengan PNG. Gagal tulis = lewati (JVM tanpa berkas tetap hijau).
      */
     private fun simpanRiwayatKeBerkas() {
-        val hist = renderHistory ?: return
+        val hist = histAktif() ?: return
         val riwayat = _uiState.value.riwayatRender
         runCatching {
             hist.simpan(
@@ -2748,23 +2867,20 @@ class LandscapeViewModel(
 
     /**
      * Lampirkan URI PNG hasil render ke proposal: simpan di StateFlow agar
-     * dialog R5 bisa membaca, plus catat di ProjectRepository sebagai seam.
+     * dialog R5 bisa membaca, plus catat persisten di lingkup proyek aktif
+     * (survive restart; tanpa tulis ke proyek demo).
      */
     fun lampirkanRenderKeProposal(uri: String) {
         _uiState.update { it.copy(renderLampiranUri = uri) }
-        val repo = projectRepository ?: return
-        viewModelScope.launch {
-            runCatching { repo.simpanLampiranRender(SeedData.DEMO_PROJECT_ID, uri) }
-        }
+        val lampiran = lampiranAktif() ?: return
+        runCatching { lampiran.simpan(uri) }
     }
 
-    /** Hapus lampiran render dari proposal. */
+    /** Hapus lampiran render dari proposal (StateFlow + berkas lingkup aktif). */
     fun hapusLampiranRender() {
         _uiState.update { it.copy(renderLampiranUri = null) }
-        val repo = projectRepository ?: return
-        viewModelScope.launch {
-            runCatching { repo.hapusLampiranRender(SeedData.DEMO_PROJECT_ID) }
-        }
+        val lampiran = lampiranAktif() ?: return
+        runCatching { lampiran.hapus() }
     }
 
     // ---- R6: denah 2D top-down dua arah dengan AR (satu store G2) ----

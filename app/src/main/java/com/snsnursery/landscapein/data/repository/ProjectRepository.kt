@@ -55,23 +55,32 @@ class ProjectRepository(
         db.catalogCacheDao().upsertAll(SeedData.catalogCache(catalog))
     }
 
+    /**
+     * Lane 1: tulis proyek SELALU lewat validasi tenant — id kosong /
+     * tak-terdaftar / ditangguhkan DITOLAK ([IllegalArgumentException]).
+     */
     suspend fun upsertProject(project: ProjectEntity) {
+        com.snsnursery.landscapein.data.tenant.TenantRegistry.requireValid(project.tenantId)
         db.projectDao().upsert(project.copy(updatedAt = System.currentTimeMillis()))
     }
 
     /**
      * Folder proyek — buat proyek baru (seed default reuse SeedData).
-     * Kembalikan id proyek baru.
+     * Lane 1: tenant divalidasi via [TenantRegistry][requireValid];
+     * tanpa tenant valid pembuatan DITOLAK. Kembalikan id proyek baru.
      */
     suspend fun buatProyekBaru(
+        tenantId: String = com.snsnursery.landscapein.data.tenant.TenantRegistry.DEFAULT_TENANT_ID,
         clientName: String = "Klien Baru",
         areaSqm: Float = 8.5f
     ): String {
+        val tenant = com.snsnursery.landscapein.data.tenant.TenantRegistry.requireValid(tenantId)
         val id = UUID.randomUUID().toString()
         db.projectDao().upsert(
             ProjectEntity(
                 id = id,
                 clientName = clientName.ifBlank { "Klien Baru" },
+                tenantId = tenant.id,
                 areaSqm = areaSqm.coerceIn(1.0f, 250.0f)
             )
         )

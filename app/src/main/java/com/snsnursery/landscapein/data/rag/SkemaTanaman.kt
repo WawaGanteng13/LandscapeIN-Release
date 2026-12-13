@@ -14,7 +14,7 @@ data class DokumenTanaman(
     val sizePotCm: Int = 0,
     val fotoRef: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
-    val tenantId: String = "sns-pusat",
+    val tenantId: String = com.snsnursery.landscapein.data.tenant.TenantRegistry.DEFAULT_TENANT_ID,
     val syncStatus: Int = 0
 ) {
     fun valid(): Boolean = id.isNotBlank() && nama.isNotBlank()

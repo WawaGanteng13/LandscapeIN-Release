@@ -9,10 +9,24 @@ import java.io.File
  * T3 — Implementasi file nyata: PNG render di internal storage
  * (`filesDir/render/`). Dipakai produksi; uji memakai fake in-memory.
  */
-class FileRenderPngStore(context: Context) : RenderPngStore {
+class FileRenderPngStore : RenderPngStore {
 
-    private val dir: File = File(context.filesDir, "render").apply { mkdirs() }
-    private val spriteDir: File = File(context.filesDir, "render_sprites").apply { mkdirs() }
+    private val dir: File
+    private val spriteDir: File
+
+    /** Produksi: direktori global lama (`render/` + `render_sprites/`). */
+    constructor(context: Context) : this(
+        File(context.filesDir, "render").apply { mkdirs() },
+        File(context.filesDir, "render_sprites").apply { mkdirs() }
+    )
+
+    /** Lane 1: direktori lingkup tenant/proyek (sprite = subdir `sprites/`). */
+    constructor(dir: File, spriteDir: File = File(dir, "sprites")) {
+        dir.mkdirs()
+        spriteDir.mkdirs()
+        this.dir = dir
+        this.spriteDir = spriteDir
+    }
 
     private fun berkas(nama: String): File = File(dir, nama.substringAfterLast('/'))
     private fun berkasSprite(nama: String): File = File(spriteDir, nama.substringAfterLast('/'))

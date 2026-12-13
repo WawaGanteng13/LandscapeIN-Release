@@ -17,10 +17,20 @@ import org.json.JSONObject
  * Semua IO dibungkus runCatching: gagal tulis/baca = diam (perilaku lama).
  * Bitmap TIDAK disimpan di sini — hanya URI/nama (lihat [RenderPngStore]).
  */
-class FileSessionStore(context: Context) : SessionStore {
+class FileSessionStore : SessionStore {
 
-    private val dir: File = File(context.filesDir, "session").apply { mkdirs() }
-    private val berkas: File = File(dir, "chat_session.json")
+    private val berkas: File
+
+    /** Produksi: berkas global lama (`session/chat_session.json`). */
+    constructor(context: Context) : this(
+        File(File(context.filesDir, "session").apply { mkdirs() }, "chat_session.json")
+    )
+
+    /** Lane 1: berkas lingkup tenant/proyek (mis. `tenants/{t}/{p}/chat_session.json`). */
+    constructor(berkas: File) {
+        berkas.parentFile?.mkdirs()
+        this.berkas = berkas
+    }
 
     override fun save(snapshot: ChatSessionSnapshot) {
         runCatching {

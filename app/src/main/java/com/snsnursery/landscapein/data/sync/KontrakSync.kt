@@ -18,7 +18,7 @@ object KontrakSync {
 
     data class SnapshotProyek(
         val projectId: String,
-        val tenantId: String = "sns-pusat",
+        val tenantId: String = com.snsnursery.landscapein.data.tenant.TenantRegistry.DEFAULT_TENANT_ID,
         val updatedAt: Long = System.currentTimeMillis(),
         val proyekJson: String = "{}",
         val turnsJson: String = "[]",
