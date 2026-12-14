@@ -24,7 +24,7 @@ data class ProjectEntity(
     val updatedAt: Long = System.currentTimeMillis(),
     // Folder proyek (cloud-ready, Desember): tenant + status sinkron.
     // 0=local, 1=dirty, 2=synced. Default lokal aman.
-    val tenantId: String = "sns-pusat",
+    val tenantId: String = com.snsnursery.landscapein.data.tenant.TenantRegistry.DEFAULT_TENANT_ID,
     val syncStatus: Int = 0
 )
 

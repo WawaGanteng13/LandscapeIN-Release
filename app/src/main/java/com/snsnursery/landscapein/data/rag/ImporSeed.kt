@@ -23,7 +23,7 @@ object ImporSeed {
      * nama dilewati; id = "seed-<nomor>" dari kolom pertama bila
      * numerik else hash nama.
      */
-    fun parseCsv(isi: String, tenantId: String = "sns-pusat"): List<DokumenTanaman> {
+    fun parseCsv(isi: String, tenantId: String = com.snsnursery.landscapein.data.tenant.TenantRegistry.DEFAULT_TENANT_ID): List<DokumenTanaman> {
         val baris = isi.lines()
         val terpakai = mutableSetOf<String>()
         return baris.drop(1).mapNotNull { mentah ->

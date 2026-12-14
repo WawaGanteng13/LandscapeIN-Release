@@ -24,7 +24,7 @@ class SyncWorker(
     private val context: Context,
     private val basisUrl: String,
     private val rahasia: () -> String,
-    private val tenantId: String = "sns-pusat",
+    private val tenantId: String = com.snsnursery.landscapein.data.tenant.TenantRegistry.DEFAULT_TENANT_ID,
     private val ruang: CoroutineScope = CoroutineScope(Dispatchers.IO)
 ) {
 

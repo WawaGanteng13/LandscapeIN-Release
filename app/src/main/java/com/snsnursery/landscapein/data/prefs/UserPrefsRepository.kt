@@ -65,6 +65,15 @@ class UserPrefsRepository(private val dataStore: DataStore<Preferences>) {
     val activeProjectId: Flow<String> =
         dataStore.data.map { it[KEY_ACTIVE_PROJECT].orEmpty() }
 
+    /**
+     * Lane 1 — tenant aktif. Kosong = tenant bawaan.
+     * Ditulis saat tenant dipilih; dibaca ViewModel untuk lingkup store.
+     */
+    val activeTenantId: Flow<String> = dataStore.data.map {
+        it[KEY_ACTIVE_TENANT].orEmpty()
+            .ifBlank { com.snsnursery.landscapein.data.tenant.TenantRegistry.DEFAULT_TENANT_ID }
+    }
+
     // ---- Login Google LandscapeIN: sesi persisten per pengguna ----
 
     /**
@@ -224,6 +233,14 @@ class UserPrefsRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    /** Lane 1 — tetapkan tenant aktif (kosong = bawaan). */
+    suspend fun setActiveTenantId(tenantId: String) {
+        dataStore.edit { prefs ->
+            if (tenantId.isBlank()) prefs.remove(KEY_ACTIVE_TENANT)
+            else prefs[KEY_ACTIVE_TENANT] = tenantId.take(64)
+        }
+    }
+
     companion object {
         const val STORE_NAME = "sns_settings"
         const val DEFAULT_ROLE_NAME = "CLIENT"
@@ -242,6 +259,8 @@ class UserPrefsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_PROPOSAL_SEQ = intPreferencesKey("proposal_sequence")
         // Folder proyek: id proyek aktif (kosong = demo bawaan).
         private val KEY_ACTIVE_PROJECT = stringPreferencesKey("active_project_id")
+        // Lane 1: id tenant aktif (kosong = tenant bawaan).
+        private val KEY_ACTIVE_TENANT = stringPreferencesKey("active_tenant_id")
         // Login: sesi pengguna (uid kosong = belum login).
         private val KEY_AUTH_UID = stringPreferencesKey("auth_uid")
         private val KEY_AUTH_NAMA = stringPreferencesKey("auth_nama")

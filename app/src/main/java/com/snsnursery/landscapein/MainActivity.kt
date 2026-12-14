@@ -1649,14 +1649,24 @@ class LandscapeViewModelFactory(private val appContext: Context) : ViewModelProv
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
         val catalog = SnsNurseryRepository()
+        // Lane 1: migrasi data lama (sesi/riwayat/PNG global) ke lingkup
+        // tenant bawaan + proyek seed. Idempoten: tanpa duplikat/hilang.
+        runCatching {
+            com.snsnursery.landscapein.ui.session.MigrasiLingkupProyek.migrasi(
+                appContext.filesDir,
+                com.snsnursery.landscapein.data.tenant.TenantRegistry.DEFAULT_TENANT_ID,
+                com.snsnursery.landscapein.data.local.SeedData.DEMO_PROJECT_ID
+            )
+        }
         return LandscapeViewModel(
             repository = catalog,
             aiAssistant = GeminiLandscapeAssistant(catalog),
             savedStateHandle = extras.createSavedStateHandle(),
             projectRepository = ProjectRepository(LandscapeDatabase.getInstance(appContext), catalog),
             userPrefs = UserPrefsRepository.fromContext(appContext),
-            // D10: persistensi sesi produksi (chat_session.json internal) agar
-            // approval + elemen + foto selamat dari kill-app.
+            // Lane 1: SEMUA baca/tulis sesi+render+lampiran via lingkup ini.
+            scopedStores = com.snsnursery.landscapein.ui.session.FileProjectScopedStores(appContext.filesDir),
+            // Warisan global (fallback bila proyek belum dipilih; transisi mulus).
             sessionStore = com.snsnursery.landscapein.ui.session.FileSessionStore(appContext),
             // T3: persistensi render produksi (PNG + history.json internal).
             renderPngStore = com.snsnursery.landscapein.ui.session.FileRenderPngStore(appContext),

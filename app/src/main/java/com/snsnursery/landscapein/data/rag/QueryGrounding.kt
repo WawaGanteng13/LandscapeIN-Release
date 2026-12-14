@@ -13,7 +13,7 @@ object QueryTanaman {
     fun cariNama(
         kata: String,
         daftar: List<DokumenTanaman>,
-        tenantId: String = "sns-pusat"
+        tenantId: String = com.snsnursery.landscapein.data.tenant.TenantRegistry.DEFAULT_TENANT_ID
     ): List<DokumenTanaman> {
         val k = kata.trim().lowercase()
         if (k.isBlank()) return emptyList()
@@ -27,7 +27,7 @@ object QueryTanaman {
     fun saringKategori(
         kategori: String,
         daftar: List<DokumenTanaman>,
-        tenantId: String = "sns-pusat"
+        tenantId: String = com.snsnursery.landscapein.data.tenant.TenantRegistry.DEFAULT_TENANT_ID
     ): List<DokumenTanaman> {
         val k = kategori.trim().lowercase()
         if (k.isBlank()) return emptyList()
@@ -40,7 +40,7 @@ object QueryTanaman {
     fun saringGenus(
         genus: String,
         daftar: List<DokumenTanaman>,
-        tenantId: String = "sns-pusat"
+        tenantId: String = com.snsnursery.landscapein.data.tenant.TenantRegistry.DEFAULT_TENANT_ID
     ): List<DokumenTanaman> {
         val g = genus.trim().lowercase()
         if (g.isBlank()) return emptyList()
