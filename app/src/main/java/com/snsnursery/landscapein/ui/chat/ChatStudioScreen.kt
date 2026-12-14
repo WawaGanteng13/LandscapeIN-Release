@@ -64,7 +64,7 @@ import coil.compose.AsyncImage
 import com.snsnursery.landscapein.ai.render.AiRenderBackend
 import com.snsnursery.landscapein.ai.render.GantiRequest
 import com.snsnursery.landscapein.auth.IzinRender
-import com.snsnursery.landscapein.auth.RenderQuota
+import com.snsnursery.landscapein.auth.QuotaPolicy
 import com.snsnursery.landscapein.auth.RenderQuotaGate
 import com.snsnursery.landscapein.ai.render.MockAiRenderBackend
 import com.snsnursery.landscapein.ai.render.PelukisBertahap
@@ -163,7 +163,10 @@ fun ChatStudioScreen(
     onSyncTapEditHapus: (HotspotTanaman) -> Unit = {},
     onBukaKanvasUntukHotspot: (HotspotTanaman) -> Unit = {},
     onBukaPapanInspirasi: () -> Unit = {},
-    onProposalSent: () -> Unit = {}
+    onProposalSent: () -> Unit = {},
+    // Lane 2: klien kuota server (proxy + App Check). Null = gerbang lokal
+    // tier-aware (cache); terisi = server memutuskan, fail-closed.
+    quotaClient: com.snsnursery.landscapein.auth.QuotaProxyClient? = null
 ) {
     val konteks = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -279,9 +282,12 @@ fun ChatStudioScreen(
     }
 
     /**
-     * Izin render harian + pencatat. Tanpa prefs (uji) selalu diizinkan;
-     * produksi membaca uid dan hitungan dari DataStore. Gagal baca =
-     * diizinkan agar beta tidak terkunci oleh galat penyimpanan lokal.
+     * Izin render tier-aware (lane-2, fail-closed) + pencatat harian/bulanan.
+     * Tanpa prefs (uji) selalu diizinkan; produksi membaca uid, tier tenant
+     * aktif, dan hitungan dari DataStore. Gagal baca = DITOLAK agar kegagalan
+     * tak pernah meloloskan render diam-diam (klien hanya tampil sisa +
+     * dialog upgrade). Enforcement resmi di server via [quotaClient] bila ada:
+     * server menolak = render tidak jalan; galat server = ditolak juga.
      */
     suspend fun izinDanCatat(): Pair<IzinRender, suspend () -> Unit> {
         val prefs = prefsKuota
@@ -289,14 +295,41 @@ fun ChatStudioScreen(
         return try {
             val akses = prefs.authUser.first()
             val uid = akses?.uid.orEmpty()
-            val terpakai = prefs.renderTerpakai(uid)
+            val tier = prefs.tierKuotaAktif()
+            quotaClient?.let { klien ->
+                val srv = klien.periksa(uid, tier)
+                if (!srv.diizinkan) {
+                    return IzinRender(
+                        diizinkan = false,
+                        pesanHabis = srv.pesan.ifBlank {
+                            QuotaPolicy.pesanHabis(akses?.displayName.orEmpty(), tier)
+                        },
+                        sisa = srv.sisaHarian
+                    ) to {}
+                }
+                return IzinRender(
+                    diizinkan = true,
+                    sisa = srv.sisaHarian
+                ) to {
+                    klien.pakai(uid, tier, java.util.UUID.randomUUID().toString())
+                    prefs.catatRender(uid, tier = tier)
+                }
+            }
+            val terpakaiHarian = prefs.renderTerpakai(uid, tier = tier)
+            val terpakaiBulanan = prefs.renderTerpakaiBulanan(uid, prefs.bulanBerjalan(), tier)
             IzinRender(
-                diizinkan = RenderQuota.bolehRender(terpakai),
-                pesanHabis = RenderQuota.pesanHabis(akses?.displayName.orEmpty()),
-                sisa = RenderQuota.sisa(terpakai)
-            ) to { prefs.catatRender(uid) }
+                diizinkan = QuotaPolicy.bolehRender(terpakaiHarian, terpakaiBulanan, tier),
+                pesanHabis = QuotaPolicy.pesanHabis(akses?.displayName.orEmpty(), tier),
+                sisa = QuotaPolicy.sisaHarian(terpakaiHarian, tier)
+            ) to { prefs.catatRender(uid, tier = tier) }
         } catch (t: java.io.IOException) {
-            IzinRender(diizinkan = true, sisa = Int.MAX_VALUE) to {}
+            // Fail-closed: penyimpanan tak terbaca = render ditahan, bukan diloloskan.
+            IzinRender(
+                diizinkan = false,
+                pesanHabis = "Jatah render tak dapat diperiksa offline. " +
+                    "Sambungkan internet lalu coba lagi.",
+                sisa = 0
+            ) to {}
         }
     }
 

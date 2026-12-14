@@ -101,9 +101,16 @@ fun ChatBubbleHasil(
     bisaRedo: Boolean = false,
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
-    onBukaStudioGelap: (() -> Unit)? = null
+    onBukaStudioGelap: (() -> Unit)? = null,
+    // Lane 2: sisa kuota untuk dialog upgrade (fail-closed hanya tampil sisa + dialog).
+    tierKuota: com.snsnursery.landscapein.auth.TierKuota =
+        com.snsnursery.landscapein.auth.TierKuota.STARTER,
+    sisaHarian: Int = 0,
+    sisaBulanan: Int = 0,
+    onHubungiAdmin: (() -> Unit)? = null
 ) {
     var modeBandingkan by remember { mutableStateOf(false) }
+    var tampilkanDialogKuota by remember { mutableStateOf(false) }
 
     Surface(
         shape = RoundedCornerShape(AppCornerRadius),
@@ -398,6 +405,25 @@ fun ChatBubbleHasil(
                         judul = "Kuota habis",
                         message = status.pesan
                     )
+                    Spacer(modifier = Modifier.height(AppSpace.S8))
+                    OutlinedButton(
+                        onClick = { tampilkanDialogKuota = true },
+                        modifier = Modifier.testTag("chat_kuota_btn_upgrade")
+                    ) {
+                        Text("Lihat Sisa & Upgrade", fontSize = 12.sp)
+                    }
+                    if (tampilkanDialogKuota) {
+                        com.snsnursery.landscapein.ui.quota.DialogUpgradeKuota(
+                            tier = tierKuota,
+                            sisaHarian = sisaHarian,
+                            sisaBulanan = sisaBulanan,
+                            onTutup = { tampilkanDialogKuota = false },
+                            onHubungiAdmin = {
+                                tampilkanDialogKuota = false
+                                onHubungiAdmin?.invoke()
+                            }
+                        )
+                    }
                 }
             }
 
