@@ -362,13 +362,18 @@ private fun RenderPratinjauSection(
         jobRender = scope.launch {
             statusRender = RenderUiState.Memuat
             val (izin, catat) = izinDanCatat()
-            val hasil = RenderQuotaGate.jalanDenganKuota(izin, { catat() }) {
-                backend.renderLanjutan(
-                    gambarDasar = gambarDasar,
-                    fotoReferensi = null,
-                    instruksi = instruksi
-                )
-            }.keUiState()
+            // Lane 4: revisi analisis lewat gerbang katalog; dialog ini
+            // tak membawa id spesies sehingga passthrough daftar kosong
+            // (tetap di balik kuota + validasi).
+            val hasil = RenderQuotaGate.renderLanjutanTervalidasiKuota(
+                backend = backend,
+                gambarDasar = gambarDasar,
+                fotoReferensi = null,
+                instruksi = instruksi,
+                idsTerkait = emptyList(),
+                repository = katalogRepository,
+                izin = izin
+            ) { catat() }.keUiState()
             statusRender = hasil
             if (hasil is RenderUiState.Sukses) {
                 fotoLahanTerakhir?.let { foto ->

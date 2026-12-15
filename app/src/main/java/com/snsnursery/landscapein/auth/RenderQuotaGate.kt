@@ -35,6 +35,41 @@ object RenderQuotaGate {
     }
 
     /**
+     * Lane 4: revisi lanjutan di balik gerbang kuota + katalog. Kuota
+     * diperiksa dulu (tanpa jaringan bila habis), lalu id asing diblokir
+     * sebelum backend. Catat hanya bila sukses.
+     */
+    suspend fun renderLanjutanTervalidasiKuota(
+        backend: AiRenderBackend,
+        gambarDasar: android.graphics.Bitmap,
+        fotoReferensi: android.net.Uri?,
+        instruksi: String,
+        idsTerkait: List<String>,
+        repository: SnsNurseryRepository,
+        izin: IzinRender,
+        catatBerhasil: suspend () -> Unit = {}
+    ): RenderResult = jalanDenganKuota(izin, catatBerhasil) {
+        RenderCatalogGate.renderLanjutanTervalidasi(
+            backend, gambarDasar, fotoReferensi, instruksi, idsTerkait, repository
+        )
+    }
+
+    /**
+     * Lane 4: ganti-via-AI di balik gerbang kuota + katalog. Sama seperti
+     * revisi: kuota dulu, lalu katalog, catat hanya bila sukses.
+     */
+    suspend fun renderGantiTervalidasiKuota(
+        backend: AiRenderBackend,
+        request: com.snsnursery.landscapein.ai.render.GantiRequest,
+        idsTerkait: List<String>,
+        repository: SnsNurseryRepository,
+        izin: IzinRender,
+        catatBerhasil: suspend () -> Unit = {}
+    ): RenderResult = jalanDenganKuota(izin, catatBerhasil) {
+        RenderCatalogGate.renderGantiTervalidasi(backend, request, idsTerkait, repository)
+    }
+
+    /**
      * Jalankan [blok] render apa pun (awal, revisi) di balik gerbang:
      * tolak tanpa jaringan bila kuota habis, catat hanya bila sukses.
      */

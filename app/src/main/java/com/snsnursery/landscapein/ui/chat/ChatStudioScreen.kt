@@ -66,6 +66,7 @@ import com.snsnursery.landscapein.ai.render.GantiRequest
 import com.snsnursery.landscapein.auth.IzinRender
 import com.snsnursery.landscapein.auth.QuotaPolicy
 import com.snsnursery.landscapein.auth.RenderQuotaGate
+import com.snsnursery.landscapein.auth.izinDanCatatRender
 import com.snsnursery.landscapein.ai.render.MockAiRenderBackend
 import com.snsnursery.landscapein.ai.render.PelukisBertahap
 import com.snsnursery.landscapein.ai.render.RenderBackendFactory
@@ -83,6 +84,9 @@ import com.snsnursery.landscapein.ui.ai.AreaTanamEditor
 import com.snsnursery.landscapein.ui.ai.AturanSirkulasi
 import com.snsnursery.landscapein.ui.ai.IkutReferensi
 import com.snsnursery.landscapein.ui.ai.IsiKlaster
+import com.snsnursery.landscapein.ui.approval.SetujuDuaHost
+import com.snsnursery.landscapein.ui.approval.SetujuDuaMode
+import com.snsnursery.landscapein.ui.approval.SetujuDuaState
 import com.snsnursery.landscapein.ui.ai.PreRenderChip
 import com.snsnursery.landscapein.ui.ai.PreRenderQuantities
 import com.snsnursery.landscapein.ui.ai.RenderExportHelper
@@ -289,49 +293,10 @@ fun ChatStudioScreen(
      * dialog upgrade). Enforcement resmi di server via [quotaClient] bila ada:
      * server menolak = render tidak jalan; galat server = ditolak juga.
      */
-    suspend fun izinDanCatat(): Pair<IzinRender, suspend () -> Unit> {
-        val prefs = prefsKuota
-            ?: return IzinRender(diizinkan = true, sisa = Int.MAX_VALUE) to {}
-        return try {
-            val akses = prefs.authUser.first()
-            val uid = akses?.uid.orEmpty()
-            val tier = prefs.tierKuotaAktif()
-            quotaClient?.let { klien ->
-                val srv = klien.periksa(uid, tier)
-                if (!srv.diizinkan) {
-                    return IzinRender(
-                        diizinkan = false,
-                        pesanHabis = srv.pesan.ifBlank {
-                            QuotaPolicy.pesanHabis(akses?.displayName.orEmpty(), tier)
-                        },
-                        sisa = srv.sisaHarian
-                    ) to {}
-                }
-                return IzinRender(
-                    diizinkan = true,
-                    sisa = srv.sisaHarian
-                ) to {
-                    klien.pakai(uid, tier, java.util.UUID.randomUUID().toString())
-                    prefs.catatRender(uid, tier = tier)
-                }
-            }
-            val terpakaiHarian = prefs.renderTerpakai(uid, tier = tier)
-            val terpakaiBulanan = prefs.renderTerpakaiBulanan(uid, prefs.bulanBerjalan(), tier)
-            IzinRender(
-                diizinkan = QuotaPolicy.bolehRender(terpakaiHarian, terpakaiBulanan, tier),
-                pesanHabis = QuotaPolicy.pesanHabis(akses?.displayName.orEmpty(), tier),
-                sisa = QuotaPolicy.sisaHarian(terpakaiHarian, tier)
-            ) to { prefs.catatRender(uid, tier = tier) }
-        } catch (t: java.io.IOException) {
-            // Fail-closed: penyimpanan tak terbaca = render ditahan, bukan diloloskan.
-            IzinRender(
-                diizinkan = false,
-                pesanHabis = "Jatah render tak dapat diperiksa offline. " +
-                    "Sambungkan internet lalu coba lagi.",
-                sisa = 0
-            ) to {}
-        }
-    }
+    suspend fun izinDanCatat(): Pair<IzinRender, suspend () -> Unit> =
+        // Lane 4: logika pindah ke helper bersama (dipakai juga oleh
+        // dialog ganti MainActivity); perilaku identik, tanpa duplikasi.
+        izinDanCatatRender(prefsKuota, quotaClient)
 
     // Picker-bind: salinan milik aplikasi dihitung terpasang agar pratinjau
     // tetap tampil walau URI picker mentah sudah basi pasca restart.
@@ -462,13 +427,22 @@ fun ChatStudioScreen(
         jobRender = scope.launch {
             statusRender = RenderUiState.Memuat
             val (izin, catat) = izinDanCatat()
-            val mentah = RenderQuotaGate.jalanDenganKuota(izin, { catat() }) {
-                backend.renderLanjutan(
-                    gambarDasar = rencana.dasar,
-                    fotoReferensi = fotoInspirasiUri,
-                    instruksi = rencana.instruksi
-                )
+            // Lane 4: revisi lewat gerbang katalog; tentatif di-upsert dulu
+            // agar lolos sebagai katalog, asing sejati diblokir pra-backend.
+            hotspotsAktif.map { it.plant }.forEach { tanam ->
+                if (repository.getPlantById(tanam.id) == null) {
+                    repository.upsertTanamanAi(tanam)
+                }
             }
+            val mentah = RenderQuotaGate.renderLanjutanTervalidasiKuota(
+                backend = backend,
+                gambarDasar = rencana.dasar,
+                fotoReferensi = fotoInspirasiUri,
+                instruksi = rencana.instruksi,
+                idsTerkait = hotspotsAktif.map { it.plant.id },
+                repository = repository,
+                izin = izin
+            ) { catat() }
             // Asesmen-2: komposit bermask di sisi app (§3); tanpa mask =
             // teruskan apa adanya (perilaku lama + peringatan jujur).
             val jadi = if (mentah is RenderResult.Sukses && rencana.mask != null) {
@@ -521,13 +495,22 @@ fun ChatStudioScreen(
             } else {
                 "Edit hanya area titik yang ditandai: $instruksiArea. Pertahankan bagian taman lain persis sama."
             }
-            val mentah = RenderQuotaGate.jalanDenganKuota(izin, { catat() }) {
-                backend.renderLanjutan(
-                    gambarDasar = sekarang.bitmap,
-                    fotoReferensi = fotoInspirasiUri,
-                    instruksi = instruksiPenuh
-                )
+            // Lane 4: tap-edit lewat gerbang katalog (blokir asing sebelum backend).
+            hotspotsAktif.map { it.plant }.forEach { tanam ->
+                if (repository.getPlantById(tanam.id) == null) {
+                    repository.upsertTanamanAi(tanam)
+                }
             }
+            val mentah = RenderQuotaGate.renderLanjutanTervalidasiKuota(
+                backend = backend,
+                gambarDasar = sekarang.bitmap,
+                fotoReferensi = fotoInspirasiUri,
+                instruksi = instruksiPenuh,
+                idsTerkait = (if (hs != null) listOf(hs.plant.id) else emptyList()) +
+                    hotspotsAktif.map { it.plant.id }.distinct(),
+                repository = repository,
+                izin = izin
+            ) { catat() }
             val jadi = if (mentah is RenderResult.Sukses) {
                 val komposit = withContext(Dispatchers.Default) {
                     KompositRevisi.gabung(sekarang.bitmap, mentah.bitmap, mask, featherPx = 8)
@@ -582,27 +565,37 @@ fun ChatStudioScreen(
                 android.graphics.BitmapFactory.decodeResource(konteks.resources, refId)
             }.getOrNull()
             val (izin, catat) = izinDanCatat()
+            // Lane 4: ganti-spesies lewat gerbang katalog; spesies baru
+            // di-upsert dulu bila tentatif, id lama+baru ikut divalidasi.
+            if (repository.getPlantById(baru.id) == null) {
+                repository.upsertTanamanAi(baru)
+            }
+            val idGanti = (listOfNotNull(hs?.plant?.id) + baru.id).distinct()
             val mentah = if (referensi != null) {
-                RenderQuotaGate.jalanDenganKuota(izin, { catat() }) {
-                    backend.renderGanti(
-                        GantiRequest(
-                            gambarDasar = sekarang.bitmap,
-                            mask = mask,
-                            referensiB = referensi,
-                            namaA = hs?.plant?.commonName ?: "tanaman area ini",
-                            namaB = baru.commonName,
-                            tetangga = hotspotsAktif.filter { it.idKunci != hs?.idKunci }.take(3).map { it.plant.commonName }
-                        )
-                    )
-                }
-            } else {
-                RenderQuotaGate.jalanDenganKuota(izin, { catat() }) {
-                    backend.renderLanjutan(
+                RenderQuotaGate.renderGantiTervalidasiKuota(
+                    backend = backend,
+                    request = GantiRequest(
                         gambarDasar = sekarang.bitmap,
-                        fotoReferensi = fotoInspirasiUri,
-                        instruksi = "Ganti area ini menjadi ${baru.commonName} (${baru.botanicalName}) yang realistis."
-                    )
-                }
+                        mask = mask,
+                        referensiB = referensi,
+                        namaA = hs?.plant?.commonName ?: "tanaman area ini",
+                        namaB = baru.commonName,
+                        tetangga = hotspotsAktif.filter { it.idKunci != hs?.idKunci }.take(3).map { it.plant.commonName }
+                    ),
+                    idsTerkait = idGanti,
+                    repository = repository,
+                    izin = izin
+                ) { catat() }
+            } else {
+                RenderQuotaGate.renderLanjutanTervalidasiKuota(
+                    backend = backend,
+                    gambarDasar = sekarang.bitmap,
+                    fotoReferensi = fotoInspirasiUri,
+                    instruksi = "Ganti area ini menjadi ${baru.commonName} (${baru.botanicalName}) yang realistis.",
+                    idsTerkait = idGanti,
+                    repository = repository,
+                    izin = izin
+                ) { catat() }
             }
             val hasilBitmap = if (mentah is RenderResult.Sukses) {
                 withContext(Dispatchers.Default) {
@@ -838,23 +831,31 @@ fun ChatStudioScreen(
                 // Chat terpadu: kartu SETUJU-2 inline (sumber kebenaran
                 // sama dengan dialog — coret/setuju satu UiState).
                 if (uiState.identifikasi.isNotEmpty()) {
-                    KartuSetujuDua(
-                        identifikasi = uiState.identifikasi,
-                        dikecualikan = uiState.identifikasiDikecualikan,
-                        estimasi = estimasiIdentifikasi,
-                        hargaPending = hargaPendingIdentifikasi,
+                    // Lane 4: satu permukaan SETUJU-2 (mode KARTU). Tombol
+                    // tunggal: Setuju sebelum kunci, Lihat 2.5D sesudahnya.
+                    SetujuDuaHost(
+                        mode = SetujuDuaMode.KARTU,
+                        state = SetujuDuaState(
+                            daftar = uiState.identifikasi,
+                            dikecualikan = uiState.identifikasiDikecualikan,
+                            jumlahManual = uiState.identifikasiJumlah,
+                            luasSqm = uiState.luasKalkulasiSqm,
+                            disetujui = uiState.identifikasiTerkunci != null
+                        ),
                         onAlihkan = onAlihkanSertakan,
-                        onSetuju = onKonfirmasiIdentifikasi,
+                        onSetuju = {
+                            if (uiState.identifikasiTerkunci != null) {
+                                val hasilId = templateIdHasil ?: templateEfektifId ?: return@SetujuDuaHost
+                                onBukaKanvas(hasilId, PreRenderQuantities.keMap(kebutuhanTampil))
+                            } else {
+                                onKonfirmasiIdentifikasi()
+                            }
+                        },
                         // U5: jumlah + ganti diteruskan dari ViewModel.
                         jumlah = jumlahIdentifikasi,
                         onUbahJumlah = onUbahJumlahIdentifikasi,
                         kandidatGanti = kandidatGantiIdentifikasi,
-                        onGantiSpesies = onGantiSpesiesIdentifikasi,
-                        onLihatKanvas = {
-                            val hasilId = templateIdHasil ?: templateEfektifId ?: return@KartuSetujuDua
-                            onBukaKanvas(hasilId, PreRenderQuantities.keMap(kebutuhanTampil))
-                        },
-                        disetujui = uiState.identifikasiTerkunci != null
+                        onGantiSpesies = onGantiSpesiesIdentifikasi
                     )
                     Spacer(modifier = Modifier.height(AppSpace.S6))
                 }
@@ -898,6 +899,8 @@ fun ChatStudioScreen(
                         if (zonas.isEmpty()) return
                         jobTahap?.cancel()
                         jobTahap = scope.launch {
+                            // Lane 4: tahap zona lewat gerbang kuota + katalog.
+                            val (izin, catat) = izinDanCatat()
                             val rencana = PelukisBertahap.rencanakan(
                                 dasar.width, dasar.height, zonas
                             )
@@ -936,7 +939,15 @@ fun ChatStudioScreen(
                             }
                             val akhir = PelukisBertahap.jalankan(
                                 backend, dasar, kerja,
-                                onProgres = { s, t -> onProgresTahapZona(s, t) }
+                                onProgres = { s, t -> onProgresTahapZona(s, t) },
+                                // Lane 4: tiap tahap divalidasi katalog
+                                // (plantId zona) di balik kuota.
+                                repository = repository,
+                                idsTerkaitUntuk = { s ->
+                                    listOfNotNull(petaZona[s.zonaId]?.plantId)
+                                },
+                                izin = izin,
+                                catatBerhasil = catat
                             ) ?: return@launch
                             baseTahap = akhir
                             val tuntas = sampaiIndeks == null ||

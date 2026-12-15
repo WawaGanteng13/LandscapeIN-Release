@@ -115,7 +115,9 @@ data class QuotationSummary(
     val grandTotal: Long,
     val estimatedDays: Int,
     val pendingExternalItemsCount: Int = 0,
-    val tentativeAiItemsCount: Int = 0
+    val tentativeAiItemsCount: Int = 0,
+    /** Lane 4: total biaya material zona tanam (0 bila tanpa zona). */
+    val zoneTotal: Long = 0L
 )
 
 data class SourcingRequest(

@@ -8,7 +8,6 @@ import com.snsnursery.landscapein.data.model.GardenStyleTemplate
 import com.snsnursery.landscapein.data.model.PlacedElement
 import com.snsnursery.landscapein.data.model.PlantCategory
 import com.snsnursery.landscapein.data.model.PlantItem
-import com.snsnursery.landscapein.data.model.QuotationItem
 import com.snsnursery.landscapein.data.model.QuotationSummary
 import com.snsnursery.landscapein.data.model.SourcingRequest
 import com.snsnursery.landscapein.data.model.SunlightRequirement
@@ -664,7 +663,9 @@ class SnsNurseryRepository {
         includeDrainage: Boolean = true,
         tenantMarginMultiplier: Float = 1.0f,
         extraGroupedCounts: Map<String, Int> = emptyMap(),
-        plantFallbackLookup: (String) -> PlantItem? = { null }
+        plantFallbackLookup: (String) -> PlantItem? = { null },
+        // Lane 4: item RAB zona ikut agregasi grandTotal via kalkulator tunggal.
+        zoneItems: List<com.snsnursery.landscapein.ui.ai.RabZonaItem> = emptyList()
     ): QuotationSummary {
         val groupedCounts = mutableMapOf<String, Int>()
         val placedPlantFallback = mutableMapOf<String, PlantItem>()
@@ -686,55 +687,22 @@ class SnsNurseryRepository {
             }
         }
 
-        var pendingExternalCount = 0
-        var tentativeAiCount = 0
-        val items = groupedCounts.mapNotNull { (plantId, qty) ->
-            val plant = getPlantById(plantId)
-                ?: placedPlantFallback[plantId]
-                ?: plantFallbackLookup(plantId)
-                ?: return@mapNotNull null
-            val isPendingPrice = plant.needsAdminQuote || plant.priceIdr <= 0L
-            val isTentativeAi = !plant.isInternalInventory && !isPendingPrice
-            if (isPendingPrice) {
-                pendingExternalCount += qty
-            }
-            if (isTentativeAi) {
-                tentativeAiCount += qty
-            }
-            val finalUnitPrice = if (isPendingPrice) 0L else (plant.priceIdr * tenantMarginMultiplier).toLong()
-            QuotationItem(
-                plant = plant,
-                quantity = qty,
-                unitPrice = finalUnitPrice,
-                subtotal = finalUnitPrice * qty,
-                isSourcingRequest = isPendingPrice,
-                isAiTentative = isTentativeAi
-            )
-        }
-
-        val totalPlantCost = items.sumOf { it.subtotal }
-        val laborRatePerSqm = (45000L * tenantMarginMultiplier).toLong()
-        val soilCompostRatePerSqm = (35000L * tenantMarginMultiplier).toLong()
-        val drainageRatePerSqm = (25000L * tenantMarginMultiplier).toLong()
-
-        val effectiveArea = max(2f, areaSqm)
-        val installationLaborCost = if (includeInstallation) (effectiveArea * laborRatePerSqm).toLong() else 0L
-        val soilAndCompostCost = if (includeSoilCompost) (effectiveArea * soilCompostRatePerSqm).toLong() else 0L
-        val drainageLayerCost = if (includeDrainage) (effectiveArea * drainageRatePerSqm).toLong() else 0L
-
-        val grandTotal = totalPlantCost + installationLaborCost + soilAndCompostCost + drainageLayerCost
-        val estimatedDays = max(1, (effectiveArea / 10f).roundToInt() + 1)
-
-        return QuotationSummary(
-            items = items,
-            totalPlantCost = totalPlantCost,
-            installationLaborCost = installationLaborCost,
-            soilAndCompostCost = soilAndCompostCost,
-            drainageLayerCost = drainageLayerCost,
-            grandTotal = grandTotal,
-            estimatedDays = estimatedDays,
-            pendingExternalItemsCount = pendingExternalCount,
-            tentativeAiItemsCount = tentativeAiCount
+        // Lane 4: agregasi tunggal lewat QuotationCalculator (tanaman + jasa
+        // + media + drainase + zona). Pengelompokan tetap di sini agar
+        // perilaku ground-cover per luas dan fallback lookup tidak berubah.
+        return com.snsnursery.landscapein.ui.quotation.QuotationCalculator.hitung(
+            groupedCounts = groupedCounts,
+            plantLookup = { plantId ->
+                getPlantById(plantId)
+                    ?: placedPlantFallback[plantId]
+                    ?: plantFallbackLookup(plantId)
+            },
+            areaSqm = areaSqm,
+            includeInstallation = includeInstallation,
+            includeSoilCompost = includeSoilCompost,
+            includeDrainage = includeDrainage,
+            tenantMarginMultiplier = tenantMarginMultiplier,
+            zoneItems = zoneItems
         )
     }
 }

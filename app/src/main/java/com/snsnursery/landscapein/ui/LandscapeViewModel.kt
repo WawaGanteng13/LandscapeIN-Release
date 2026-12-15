@@ -904,11 +904,14 @@ class LandscapeViewModel(
     /** Ganti seluruh daftar zona tanam (mis. dari editor zona). */
     fun setDaftarZonaTanam(zonas: List<ZonaTanam>) {
         _uiState.update { it.copy(daftarZonaTanam = zonas) }
+        // Lane 4: zona berubah = ringkasan ikut berubah (satu store).
+        recalculateQuotation()
     }
 
     /** Tambah satu zona tanam berlabel guna. */
     fun tambahZonaTanam(zona: ZonaTanam) {
         _uiState.update { it.copy(daftarZonaTanam = it.daftarZonaTanam + zona) }
+        recalculateQuotation()
     }
 
     /** Hapus zona tanam berdasarkan id. */
@@ -978,6 +981,8 @@ class LandscapeViewModel(
         _uiState.update { state ->
             state.copy(daftarZonaTanam = state.daftarZonaTanam.filterNot { it.id == zonaId })
         }
+        // Lane 4: zona berubah = ringkasan ikut berubah (satu store).
+        recalculateQuotation()
     }
 
     /**
@@ -2058,74 +2063,90 @@ class LandscapeViewModel(
 
     /** Coret item dari daftar (indeks posisi, bukan id). */
     fun alihkanSertakan(indeks: Int) {
-        _uiState.update { s ->
-            val kecuali = s.identifikasiDikecualikan.toMutableSet()
-            if (!kecuali.add(indeks)) kecuali.remove(indeks)
-            s.copy(identifikasiDikecualikan = kecuali)
-        }
+        // Lane 4: satu reducer untuk dialog + kartu.
+        val sesudah = com.snsnursery.landscapein.ui.approval.SetujuDuaStateMachine.reduce(
+            keSetujuDuaState(), com.snsnursery.landscapein.ui.approval.SetujuDuaEvent.Alihkan(indeks)
+        )
+        terapkanSetujuDuaState(sesudah)
     }
 
     /** U5: jumlah manual baris identifikasi (dijepit 1..99). */
     fun jumlahIdentifikasi(indeks: Int): Int =
-        _uiState.value.identifikasiJumlah[indeks] ?: 1
+        com.snsnursery.landscapein.ui.approval.SetujuDuaStateMachine
+            .jumlahUntuk(keSetujuDuaState(), indeks)
 
     /** U5: ubah jumlah baris identifikasi. */
     fun setJumlahIdentifikasi(indeks: Int, jumlah: Int) {
-        _uiState.update { s ->
-            s.copy(identifikasiJumlah = s.identifikasiJumlah + (indeks to jumlah.coerceIn(1, 99)))
-        }
+        val sesudah = com.snsnursery.landscapein.ui.approval.SetujuDuaStateMachine.reduce(
+            keSetujuDuaState(),
+            com.snsnursery.landscapein.ui.approval.SetujuDuaEvent.UbahJumlah(indeks, jumlah)
+        )
+        terapkanSetujuDuaState(sesudah)
     }
 
     /** U5: ganti spesies satu baris identifikasi dari katalog. */
     fun gantiSpesiesIdentifikasi(indeks: Int, baru: com.snsnursery.landscapein.data.model.PlantItem) {
-        _uiState.update { s ->
-            if (indeks !in s.identifikasi.indices) return@update s
-            val daftar = s.identifikasi.toMutableList()
-            val lama = daftar[indeks]
-            daftar[indeks] = lama.copy(plant = baru)
-            s.copy(identifikasi = daftar)
-        }
+        val sesudah = com.snsnursery.landscapein.ui.approval.SetujuDuaStateMachine.reduce(
+            keSetujuDuaState(),
+            com.snsnursery.landscapein.ui.approval.SetujuDuaEvent.GantiSpesies(indeks, baru)
+        )
+        terapkanSetujuDuaState(sesudah)
     }
 
     /**
      * Estimasi total item yang disertakan.
      * U3 revisi + U5: harga cache bukan final (ditandai pending di UI),
      * dikali jumlah manual per baris agar konsisten dengan RAB.
+     * Lane 4: dihitung satu mesin hitung milik dialog + kartu.
      */
-    fun estimasiIdentifikasi(): Long {
-        val s = _uiState.value
-        return s.identifikasi.mapIndexedNotNull { i, h ->
-            if (i in s.identifikasiDikecualikan) null
-            else h.plant.priceIdr * (s.identifikasiJumlah[i] ?: 1)
-        }.sum()
-    }
+    fun estimasiIdentifikasi(): Long =
+        com.snsnursery.landscapein.ui.approval.SetujuDuaStateMachine
+            .estimasi(keSetujuDuaState())
 
     /**
      * U3 revisi: true bila ada baris tersertakan yang harganya menunggu
      * (eksternal needsAdminQuote atau priceIdr kosong). Harga katalog
      * menunggu update pemilik; kartu/dialog bertanda pending.
      */
-    fun adaHargaPending(): Boolean {
+    fun adaHargaPending(): Boolean =
+        com.snsnursery.landscapein.ui.approval.SetujuDuaStateMachine
+            .hargaPending(keSetujuDuaState())
+
+    /** Potret UiState identifikasi sebagai state satu mesin hitung. */
+    private fun keSetujuDuaState(): com.snsnursery.landscapein.ui.approval.SetujuDuaState {
         val s = _uiState.value
-        return s.identifikasi.filterIndexed { i, _ -> i !in s.identifikasiDikecualikan }
-            .any { it.plant.needsAdminQuote || it.plant.priceIdr <= 0 }
+        return com.snsnursery.landscapein.ui.approval.SetujuDuaState(
+            daftar = s.identifikasi,
+            dikecualikan = s.identifikasiDikecualikan,
+            jumlahManual = s.identifikasiJumlah,
+            luasSqm = s.luasKalkulasiSqm,
+            disetujui = s.identifikasiTerkunci != null
+        )
+    }
+
+    /** Tulis kembali hasil reducer tanpa menyentuh bendera dialog/terkunci. */
+    private fun terapkanSetujuDuaState(
+        sesudah: com.snsnursery.landscapein.ui.approval.SetujuDuaState
+    ) {
+        _uiState.update { s ->
+            s.copy(
+                identifikasi = sesudah.daftar,
+                identifikasiDikecualikan = sesudah.dikecualikan,
+                identifikasiJumlah = sesudah.jumlahManual
+            )
+        }
     }
 
     private fun hitungPetaIdentifikasiTerkunci(s: LandscapeUiState): Map<String, Int> {
-        val jumlah = mutableMapOf<String, Int>()
-        s.identifikasi.forEachIndexed { i, h ->
-            if (i !in s.identifikasiDikecualikan) {
-                // U5: jumlah manual menang bila ada; klaster tetap dihitung
-                // bila baris belum diubah manual.
-                val manual = s.identifikasiJumlah[i]
-                val n = manual
-                    ?: if (h.klaster && h.bbox != null) {
-                        IsiKlaster.hitungJumlah(h.bbox, s.luasKalkulasiSqm, h.plant.spacingCm)
-                    } else 1
-                jumlah[h.plant.id] = (jumlah[h.plant.id] ?: 0) + n
-            }
-        }
-        return jumlah
+        // Lane 4: satu mesin hitung jumlah terkunci untuk dialog + kartu.
+        return com.snsnursery.landscapein.ui.approval.SetujuDuaStateMachine.petaJumlah(
+            com.snsnursery.landscapein.ui.approval.SetujuDuaState(
+                daftar = s.identifikasi,
+                dikecualikan = s.identifikasiDikecualikan,
+                jumlahManual = s.identifikasiJumlah,
+                luasSqm = s.luasKalkulasiSqm
+            )
+        )
     }
 
     /**
@@ -2454,7 +2475,9 @@ class LandscapeViewModel(
             includeDrainage = state.includeDrainageLayer,
             tenantMarginMultiplier = state.tenantMarginMultiplier,
             extraGroupedCounts = state.identifikasiTerkunci ?: emptyMap(),
-            plantFallbackLookup = { id -> state.identifikasi.firstOrNull { it.plant.id == id }?.plant }
+            plantFallbackLookup = { id -> state.identifikasi.firstOrNull { it.plant.id == id }?.plant },
+            // Lane 4: RAB zona polygon masuk grandTotal satu store.
+            zoneItems = rabZonaItems()
         )
         _uiState.update { it.copy(quotationSummary = summary) }
     }

@@ -1,5 +1,7 @@
 package com.snsnursery.landscapein.ai.render
 
+import android.graphics.Bitmap
+import android.net.Uri
 import com.snsnursery.landscapein.data.repository.SnsNurseryRepository
 
 /**
@@ -108,6 +110,52 @@ object RenderCatalogGate {
         request: RenderRequest,
         repository: SnsNurseryRepository
     ): RenderResult = validasi(request, repository) ?: backend.render(request)
+
+    /**
+     * Lane 4: validasi daftar id spesies terkait revisi/tap-edit. Kembalikan
+     * null bila lolos (semua id ada di katalog atau daftar kosong), atau
+     * [RenderResult.Gagal] berpesan bila ada id asing. Murni lookup lokal.
+     */
+    fun validasiIds(
+        idsTerkait: List<String>,
+        repository: SnsNurseryRepository
+    ): RenderResult.Gagal? {
+        val asing = idsTerkait.distinct().filter { id ->
+            repository.getPlantById(id) == null
+        }
+        if (asing.isEmpty()) return null
+        return RenderResult.Gagal(pesanSpesiesAsing(asing))
+    }
+
+    /**
+     * Lane 4: revisi lanjutan lewat [backend] hanya bila [validasiIds] lolos.
+     * Id asing diblokir sebelum backend (tanpa jaringan, tanpa kuota).
+     * Daftar kosong = lolos seperti perilaku lama.
+     */
+    suspend fun renderLanjutanTervalidasi(
+        backend: AiRenderBackend,
+        gambarDasar: Bitmap,
+        fotoReferensi: Uri?,
+        instruksi: String,
+        idsTerkait: List<String>,
+        repository: SnsNurseryRepository
+    ): RenderResult = validasiIds(idsTerkait, repository)
+        ?: backend.renderLanjutan(
+            gambarDasar = gambarDasar,
+            fotoReferensi = fotoReferensi,
+            instruksi = instruksi
+        )
+
+    /**
+     * Lane 4: ganti-via-AI lewat [backend] hanya bila [validasiIds] lolos.
+     */
+    suspend fun renderGantiTervalidasi(
+        backend: AiRenderBackend,
+        request: GantiRequest,
+        idsTerkait: List<String>,
+        repository: SnsNurseryRepository
+    ): RenderResult = validasiIds(idsTerkait, repository)
+        ?: backend.renderGanti(request)
 
     /**
      * Pesan Gagal untuk spesies asing: menyebut id asing dan mengarahkan
