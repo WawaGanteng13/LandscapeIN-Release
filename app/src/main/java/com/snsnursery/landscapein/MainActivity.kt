@@ -208,6 +208,12 @@ fun MainLandscapeApp(
     var fotoBuruk by remember {
         mutableStateOf<Pair<String, com.snsnursery.landscapein.ui.ai.FotoCheck.Hasil>?>(null)
     }
+    // Lane 3: referensi yang ditolak gerbang foto (orang/gagal-deteksi tak
+    // bisa dioverride; cacat kualitas bisa). Dialog di bawah memakai
+    // referensiPickerLauncher yang sama untuk ambil ulang.
+    var referensiBuruk by remember {
+        mutableStateOf<Pair<String, com.snsnursery.landscapein.ui.ai.FotoCheck.Hasil>?>(null)
+    }
     val uiScope = androidx.compose.runtime.rememberCoroutineScope()
     // R6: ketersediaan AR untuk label mode denah (pemeriksaan ulang terjadi
     // di ArPlacementScreen; denah manual tetap penuh bila tak tersedia).
@@ -279,12 +285,30 @@ fun MainLandscapeApp(
     }
 
     // U3: pemilih foto referensi opsional (diteruskan ke dialog pra-render).
+    // Lane 3: referensi difilter gerbang foto yang SAMA dengan lahan
+    // (ukur + deteksi orang fail-closed); yang ditolak masuk referensiBuruk
+    // tanpa jalur override untuk orang/gagal-deteksi.
     val referensiPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            referensiUri = uri
-            viewModel.setReferensiUri(uri.toString())
+            val bitmapReferensi = runCatching {
+                com.snsnursery.landscapein.ui.ai.RenderExportHelper.muatBitmapLahan(
+                    appContext, uri
+                )
+            }.getOrNull()
+            val hasilReferensi = bitmapReferensi?.let {
+                com.snsnursery.landscapein.ui.ai.FotoCheck.ukurDariBitmap(it)
+            } ?: com.snsnursery.landscapein.ui.ai.FotoCheck.Hasil(
+                false,
+                com.snsnursery.landscapein.ui.ai.FotoCheck.Alasan.DATA_TIDAK_VALID
+            )
+            if (hasilReferensi.layak) {
+                referensiUri = uri
+                viewModel.setReferensiUri(uri.toString())
+            } else {
+                referensiBuruk = uri.toString() to hasilReferensi
+            }
         }
     }
 
@@ -1370,9 +1394,38 @@ fun MainLandscapeApp(
                 fotoBuruk = null
                 viewModel.setKameraAktif(true)
             },
+            // Lane 3: pertahanan berlapis; tombol "Pakai saja" sudah
+            // disembunyikan dialog untuk orang/gagal-deteksi, dan di sini
+            // callback pun menolak bila alasan tak bisa dioverride.
             onPakaiSaja = {
-                viewModel.selectBackground("custom", uri)
+                if (com.snsnursery.landscapein.ui.ai.PeoplePhotoGate.bolehOverride(hasil.alasan)) {
+                    viewModel.selectBackground("custom", uri)
+                }
                 fotoBuruk = null
+            }
+        )
+    }
+    // Lane 3: referensi yang ditolak gerbang. Ambil ulang membuka picker
+    // referensi yang sama; "Pakai saja" hanya untuk cacat kualitas
+    // (dialog menyembunyikannya untuk orang/gagal-deteksi, dijaga juga
+    // di callback ini).
+    referensiBuruk?.let { (uri, hasil) ->
+        com.snsnursery.landscapein.ui.camera.DialogFotoBuruk(
+            hasil = hasil,
+            onAmbilUlang = {
+                referensiBuruk = null
+                referensiPickerLauncher.launch(
+                    androidx.activity.result.PickVisualMediaRequest(
+                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                    )
+                )
+            },
+            onPakaiSaja = {
+                if (com.snsnursery.landscapein.ui.ai.PeoplePhotoGate.bolehOverride(hasil.alasan)) {
+                    referensiUri = android.net.Uri.parse(uri)
+                    viewModel.setReferensiUri(uri)
+                }
+                referensiBuruk = null
             }
         )
     }
