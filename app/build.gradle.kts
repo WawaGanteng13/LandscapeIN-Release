@@ -51,6 +51,38 @@ android {
     )
   }
 
+  // Lane 5 — Product flavors: segmen (mitra vs pusat) x lingkungan
+  // (dev/staging/prod). Contoh varian: mitraDevDebug, pusatProdRelease.
+  // FileProvider authority memakai packageName dinamis, jadi aman per varian.
+  flavorDimensions += listOf("segmen", "lingkungan")
+  productFlavors {
+    create("mitra") {
+      dimension = "segmen"
+      applicationIdSuffix = ".mitra"
+      buildConfigField("String", "SEGMEN", "\"mitra\"")
+    }
+    create("pusat") {
+      dimension = "segmen"
+      buildConfigField("String", "SEGMEN", "\"pusat\"")
+    }
+    create("dev") {
+      dimension = "lingkungan"
+      applicationIdSuffix = ".dev"
+      versionNameSuffix = "-dev"
+      buildConfigField("String", "LINGKUNGAN", "\"dev\"")
+    }
+    create("staging") {
+      dimension = "lingkungan"
+      applicationIdSuffix = ".staging"
+      versionNameSuffix = "-staging"
+      buildConfigField("String", "LINGKUNGAN", "\"staging\"")
+    }
+    create("prod") {
+      dimension = "lingkungan"
+      buildConfigField("String", "LINGKUNGAN", "\"prod\"")
+    }
+  }
+
   // Rilis: pola env dipertahankan (warisan AI Studio disesuaikan).
   // KEYSTORE_PATH/STORE_PASSWORD/KEY_PASSWORD dari env; fallback =
   // upload-keystore di luar repo (~/.keystore/, BUKAN di git).

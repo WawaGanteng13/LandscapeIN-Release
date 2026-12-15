@@ -28,14 +28,22 @@ Navigasi bawah: Chat, Kanvas, Katalog, Inspirasi, Penawaran. Ada dialog Konsulta
 Prasyarat: JDK 17, Android SDK dengan platform 36 + build-tools 36.0.0, dan `local.properties` berisi `GEMINI_API_KEY` (tanpa kunci = aplikasi jalan dengan mock lokal, render nyata nonaktif; JANGAN commit file berisi kunci asli).
 
 ```powershell
-# Build debug
-.\gradlew.bat assembleDebug
+# Build debug (segmen pusat, lingkungan dev)
+.\gradlew.bat assemblePusatDevDebug
 
-# Uji unit & E2E
-.\gradlew.bat testDebugUnitTest
+# Uji unit & E2E (dev, kedua segmen)
+.\gradlew.bat testPusatDevDebugUnitTest testMitraDevDebugUnitTest
+
+# Lint (mitra dev + pusat prod) dan AAB signed (pusat prod, perlu keystore rilis)
+.\gradlew.bat lintMitraDevDebug lintPusatProdRelease
+.\gradlew.bat bundlePusatProdRelease
 ```
 
-CI/CD (`.github/workflows/ci.yml`, di `main`): menjalankan `:app:testDebugUnitTest`, meringkas hasil JUnit, merakit APK debug, mengunggah artefak, dan merilis pre-release APK otomatis ke GitHub Releases.
+CI/CD (`.github/workflows/ci.yml`, di `main`): menjalankan uji JVM +
+node (`testPusatDevDebugUnitTest`, `testMitraDevDebugUnitTest`,
+`node --test proxy/`), `lint` dua varian, merakit APK debug kedua segmen
++ AAB signed pusat-prod (keystore sekali pakai di CI), mengunggah artefak,
+dan merilis pre-release otomatis ke GitHub Releases.
 
 ## Status
 

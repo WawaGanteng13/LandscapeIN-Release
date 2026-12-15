@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
@@ -58,7 +59,13 @@ object FotoProyekStore {
             val thumb = muatKecil(bitmap, SISI_THUMB_MAKS)
             val berkasThumb = File(dir, "$dasar-${cap}_thumb.webp")
             FileOutputStream(berkasThumb).use { keluar ->
-                thumb.compress(Bitmap.CompressFormat.WEBP_LOSSY, 75, keluar)
+                // WEBP_LOSSY butuh API 30+; di bawah itu pakai WEBP klasik.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    thumb.compress(Bitmap.CompressFormat.WEBP_LOSSY, 75, keluar)
+                } else {
+                    @Suppress("DEPRECATION")
+                    thumb.compress(Bitmap.CompressFormat.WEBP, 75, keluar)
+                }
             }
             if (thumb !== bitmap) runCatching { thumb.recycle() }
             runCatching { bitmap.recycle() }
