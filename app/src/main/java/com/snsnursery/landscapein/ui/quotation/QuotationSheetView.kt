@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -22,7 +20,6 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +67,9 @@ fun QuotationSheetView(
     onBrowseCatalog: () -> Unit = {},
     onRetryQuotation: () -> Unit = {},
     rabZonaTeks: List<String> = emptyList(),
-    onProposalSent: () -> Unit = {}
+    onProposalSent: () -> Unit = {},
+    // Lane 4: item RAB zona untuk seksi zona panel (default kosong = perilaku lama).
+    zoneItems: List<com.snsnursery.landscapein.ui.ai.RabZonaItem> = emptyList()
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -105,7 +104,7 @@ fun QuotationSheetView(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${uiState.tenantCompanyName}, luas area: ${String.format("%.1f", uiState.luasKalkulasiSqm)} m2 (${uiState.experienceMode.label})",
+                        text = "${uiState.tenantCompanyName}, luas area: ${QuotationCalculator.formatLuasDuaDesimal(uiState.luasKalkulasiSqm)} m2 (${uiState.experienceMode.label})",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
@@ -185,7 +184,7 @@ fun QuotationSheetView(
                 quotation == null -> {
                     LoadingState(message = "Menghitung estimasi biaya...")
                 }
-                uiState.placedElements.isEmpty() && quotation.items.isEmpty() -> {
+                uiState.placedElements.isEmpty() && quotation.items.isEmpty() && zoneItems.isEmpty() -> {
                     EmptyState(
                         title = "Belum ada tanaman terpilih",
                         ilustrasi = AsetUi.EMPTY_RAB,
@@ -198,96 +197,25 @@ fun QuotationSheetView(
                     )
                 }
                 else -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quotation_items_list"),
-                        verticalArrangement = Arrangement.spacedBy(0.dp)
-                    ) {
-                        // Rincian tanaman sebagai baris
-                        item {
-                            Text(
-                                text = if (isMitra) "Rincian tanaman dan elemen" else "Tanaman pilihan untuk taman Anda",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-
-                        items(quotation.items) { item ->
-                            val labelTentatif = if (item.isAiTentative) ", estimasi tentatif AI" else ""
-                            QuotationItemRow(
-                                name = item.plant.commonName,
-                                detail = if (isMitra) {
-                                    "${item.quantity} unit @ Rp ${String.format("%,d", item.unitPrice)} (${item.plant.botanicalName})$labelTentatif"
-                                } else {
-                                    "${item.quantity} unit, perawatan ${item.plant.waterNeed.label.lowercase()}$labelTentatif"
-                                },
-                                priceText = if (item.isSourcingRequest) {
-                                    "Menunggu harga admin"
-                                } else {
-                                    "Rp ${String.format("%,d", item.subtotal)}"
-                                },
-                                isPending = item.isSourcingRequest
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                        }
-
-                        item {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = if (isMitra) "Pekerjaan dan material dasar (8 komponen)" else "Paket pengerjaan dan media tanam",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        // Opsi pekerjaan: Pemula cukup ringkas jasa tanam; Mitra lihat seluruh rincian teknis per m2
-                        item {
-                            QuotationOptionRow(
-                                title = "Jasa tanam dan perapihan",
-                                subtitle = if (isMitra) "Rp 45.000 / m2, garansi hidup 30 hari" else "Sudah termasuk penataan dan garansi 30 hari",
-                                cost = quotation.installationLaborCost,
-                                checked = uiState.includeInstallationLabor,
-                                onCheckedChange = onToggleLabor
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                            if (isMitra) {
-                                QuotationOptionRow(
-                                    title = "Tanah subur dan kompos matang",
-                                    subtitle = "Rp 35.000 / m2, tebal 5 sampai 8 cm",
-                                    cost = quotation.soilAndCompostCost,
-                                    checked = uiState.includeSoilCompost,
-                                    onCheckedChange = onToggleSoilCompost
-                                )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                                QuotationOptionRow(
-                                    title = "Pasir dan lapisan drainase",
-                                    subtitle = "Rp 25.000 / m2, ijuk dan pasir urug",
-                                    cost = quotation.drainageLayerCost,
-                                    checked = uiState.includeDrainageLayer,
-                                    onCheckedChange = onToggleDrainage
-                                )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                            } else {
-                                val biayaMediaDanDrainase = quotation.soilAndCompostCost + quotation.drainageLayerCost
-                                QuotationItemRow(
-                                    name = "Media tanam subur dan drainase",
-                                    detail = "Paket dasar agar akar sehat dan tidak tergenang",
-                                    priceText = "Rp ${String.format("%,d", biayaMediaDanDrainase)}",
-                                    isPending = false
-                                )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                            }
-                        }
-                    }
+                    // Lane 4: satu panel untuk dua host (sheet + tab).
+                    QuotationPanel(
+                        summary = quotation,
+                        luasSqm = uiState.luasKalkulasiSqm,
+                        isMitra = isMitra,
+                        includeInstallationLabor = uiState.includeInstallationLabor,
+                        includeSoilCompost = uiState.includeSoilCompost,
+                        includeDrainageLayer = uiState.includeDrainageLayer,
+                        onToggleLabor = onToggleLabor,
+                        onToggleSoilCompost = onToggleSoilCompost,
+                        onToggleDrainage = onToggleDrainage,
+                        zoneItems = zoneItems,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
             // Total dan aksi selalu tampil saat ada ringkasan dan isi
-            if (quotation != null && (uiState.placedElements.isNotEmpty() || quotation.items.isNotEmpty())) {
+            if (quotation != null && (uiState.placedElements.isNotEmpty() || quotation.items.isNotEmpty() || zoneItems.isNotEmpty())) {
                 Surface(
                     shape = RoundedCornerShape(AppCornerRadius),
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -297,33 +225,13 @@ fun QuotationSheetView(
                         .padding(vertical = 10.dp)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(
-                                    text = if (adaTentatifAi) "Total estimasi tentatif" else "Total estimasi",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "Rp ${String.format("%,d", quotation.grandTotal)}",
-                                    style = com.snsnursery.landscapein.ui.theme.StudioMonoStyle,
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            Text(
-                                text = "Pengerjaan: ${quotation.estimatedDays} hari",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        // Lane 4: angka total tampil satu kali di QuotationPanel di atas.
+                        Text(
+                            text = "Pengerjaan: ${quotation.estimatedDays} hari",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
                         Spacer(modifier = Modifier.height(10.dp))
 

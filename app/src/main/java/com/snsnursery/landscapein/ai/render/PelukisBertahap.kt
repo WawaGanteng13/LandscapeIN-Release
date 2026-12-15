@@ -2,6 +2,9 @@ package com.snsnursery.landscapein.ai.render
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import com.snsnursery.landscapein.auth.IzinRender
+import com.snsnursery.landscapein.auth.RenderQuotaGate
+import com.snsnursery.landscapein.data.repository.SnsNurseryRepository
 import com.snsnursery.landscapein.ui.ai.ZonaTanam
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
@@ -61,6 +64,11 @@ object PelukisBertahap {
      * tiap tahap selesai. Kembalikan bitmap akhir, atau null bila
      * gagal/kuota di tengah. Daftar kosong = fallback 1-tahap
      * seluruh gambar ([namaBFallback] + [referensiFallback]).
+     *
+     * Lane 4: tiap tahap lewat gerbang kuota + katalog bila [repository]
+     * dan [izin] diisi (produksi); tanpa keduanya perilaku lama
+     * (backend langsung, untuk uji mock). Id katalog per tahap diisi
+     * pemanggil via [idsTerkaitUntuk] (mis. plantId zona).
      */
     suspend fun jalankan(
         backend: AiRenderBackend,
@@ -68,7 +76,11 @@ object PelukisBertahap {
         tahap: List<TahapSiap>,
         namaBFallback: String = "Taman",
         referensiFallback: Bitmap? = null,
-        onProgres: (selesai: Int, total: Int) -> Unit = { _, _ -> }
+        onProgres: (selesai: Int, total: Int) -> Unit = { _, _ -> },
+        repository: SnsNurseryRepository? = null,
+        idsTerkaitUntuk: (TahapSiap) -> List<String> = { emptyList() },
+        izin: IzinRender? = null,
+        catatBerhasil: suspend () -> Unit = {}
     ): Bitmap? {
         val kerja = tahap.ifEmpty {
             listOf(
@@ -86,7 +98,18 @@ object PelukisBertahap {
             val minta = TahapZona.permintaanTahap2(
                 base, siap.mask, siap.referensi, siap.namaA, siap.namaB, siap.tetangga
             )
-            when (val hasil = backend.renderGanti(minta)) {
+            when (val hasil = if (repository != null && izin != null) {
+                RenderQuotaGate.renderGantiTervalidasiKuota(
+                    backend = backend,
+                    request = minta,
+                    idsTerkait = idsTerkaitUntuk(siap),
+                    repository = repository,
+                    izin = izin,
+                    catatBerhasil = catatBerhasil
+                )
+            } else {
+                backend.renderGanti(minta)
+            }) {
                 is RenderResult.Sukses -> {
                     base = KompositRevisi.gabung(base, hasil.bitmap, siap.mask, featherPx = 8)
                     onProgres(indeks + 1, kerja.size)

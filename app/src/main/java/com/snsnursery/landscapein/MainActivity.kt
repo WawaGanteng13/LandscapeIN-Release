@@ -21,6 +21,11 @@ import com.snsnursery.landscapein.ai.render.KompositRevisi
 import com.snsnursery.landscapein.ai.render.MaskGanti
 import com.snsnursery.landscapein.ai.render.RenderBackendFactory
 import com.snsnursery.landscapein.ai.render.RenderResult
+import com.snsnursery.landscapein.auth.RenderQuotaGate
+import com.snsnursery.landscapein.auth.izinDanCatatRender
+import com.snsnursery.landscapein.ui.approval.SetujuDuaHost
+import com.snsnursery.landscapein.ui.approval.SetujuDuaMode
+import com.snsnursery.landscapein.ui.approval.SetujuDuaState
 import com.snsnursery.landscapein.ui.canvas.GantiAiDialog
 import com.snsnursery.landscapein.data.local.LandscapeDatabase
 import com.snsnursery.landscapein.data.prefs.UserPrefsRepository
@@ -1022,7 +1027,8 @@ fun MainLandscapeApp(
                         },
                         onRetryQuotation = { viewModel.refreshQuotation() },
                         rabZonaTeks = viewModel.rabZonaTeksUntukProposal(),
-                        onProposalSent = { viewModel.tandaiPenawaranTerkirim() }
+                        onProposalSent = { viewModel.tandaiPenawaranTerkirim() },
+                        zoneItems = viewModel.rabZonaItems()
                     )
                 }
             }
@@ -1110,9 +1116,20 @@ fun MainLandscapeApp(
                         .filter { it.id != elemen.id }
                         .take(3)
                         .map { it.plant.commonName }
-                    when (val hasil = backendGanti.renderGanti(
-                        GantiRequest(dasar, mask, referensi, gantiAi.namaA, gantiAi.baru.commonName, tetangga)
-                    )) {
+                    // Lane 4: ganti-via-AI lewat gerbang kuota + katalog.
+                    // Spesies baru tentatif di-upsert dulu, id lama+baru
+                    // divalidasi sebelum backend; catat hanya bila sukses.
+                    if (viewModel.repository.getPlantById(gantiAi.baru.id) == null) {
+                        viewModel.repository.upsertTanamanAi(gantiAi.baru)
+                    }
+                    val (izinGanti, catatGanti) = izinDanCatatRender(viewModel.userPrefs)
+                    when (val hasil = RenderQuotaGate.renderGantiTervalidasiKuota(
+                        backend = backendGanti,
+                        request = GantiRequest(dasar, mask, referensi, gantiAi.namaA, gantiAi.baru.commonName, tetangga),
+                        idsTerkait = listOf(elemen.plant.id, gantiAi.baru.id).distinct(),
+                        repository = viewModel.repository,
+                        izin = izinGanti
+                    ) { catatGanti() }) {
                         is RenderResult.Sukses -> {
                             val komposit = withContext(kotlinx.coroutines.Dispatchers.Default) {
                                 KompositRevisi.gabung(dasar, hasil.bitmap, mask, featherPx = 8)
@@ -1191,8 +1208,14 @@ fun MainLandscapeApp(
                         .take(3)
                         .map { it.plant.commonName }
 
-                    when (val hasil = backendGanti.renderGanti(
-                        GantiRequest(
+                    // Lane 4: ganti-prompt lewat gerbang kuota + katalog.
+                    if (viewModel.repository.getPlantById(tanamanBaru.id) == null) {
+                        viewModel.repository.upsertTanamanAi(tanamanBaru)
+                    }
+                    val (izinGantiPrompt, catatGantiPrompt) = izinDanCatatRender(viewModel.userPrefs)
+                    when (val hasil = RenderQuotaGate.renderGantiTervalidasiKuota(
+                        backend = backendGanti,
+                        request = GantiRequest(
                             gambarDasar = dasar,
                             mask = mask,
                             referensiB = referensi,
@@ -1200,8 +1223,11 @@ fun MainLandscapeApp(
                             namaB = tanamanBaru.commonName,
                             tetangga = tetangga,
                             catatanPrompt = promptTeks
-                        )
-                    )) {
+                        ),
+                        idsTerkait = (terbuka.map { it.plant.id } + tanamanBaru.id).distinct(),
+                        repository = viewModel.repository,
+                        izin = izinGantiPrompt
+                    ) { catatGantiPrompt() }) {
                         is RenderResult.Sukses -> {
                             val komposit = withContext(kotlinx.coroutines.Dispatchers.Default) {
                                 KompositRevisi.gabung(dasar, hasil.bitmap, mask, featherPx = 8)
@@ -1251,7 +1277,8 @@ fun MainLandscapeApp(
             onBrowseCatalog = { viewModel.setShowPlantCatalogSheet(true) },
             onRetryQuotation = { viewModel.refreshQuotation() },
             rabZonaTeks = viewModel.rabZonaTeksUntukProposal(),
-            onProposalSent = { viewModel.tandaiPenawaranTerkirim() }
+            onProposalSent = { viewModel.tandaiPenawaranTerkirim() },
+            zoneItems = viewModel.rabZonaItems()
         )
     }
 
@@ -1321,18 +1348,28 @@ fun MainLandscapeApp(
     }
 
     if (uiState.tampilkanDialogSetuju2) {
-        SetujuDuaDialog(
-            identifikasi = uiState.identifikasi,
-            dikecualikan = uiState.identifikasiDikecualikan,
-            estimasi = viewModel.estimasiIdentifikasi(),
-            // U3 revisi: harga cache bukan final, bertanda menunggu.
-            hargaPending = viewModel.adaHargaPending(),
+        // Lane 4: satu permukaan SETUJU-2 (mode DIALOG). Estimasi +
+        // pending dihitung mesin yang sama dengan kartu inline.
+        SetujuDuaHost(
+            mode = SetujuDuaMode.DIALOG,
+            state = SetujuDuaState(
+                daftar = uiState.identifikasi,
+                dikecualikan = uiState.identifikasiDikecualikan,
+                jumlahManual = uiState.identifikasiJumlah,
+                luasSqm = uiState.luasKalkulasiSqm,
+                disetujui = uiState.identifikasiTerkunci != null
+            ),
             onAlihkan = { viewModel.alihkanSertakan(it) },
             // Dialog hanya mengunci hasil AI; kanvas dibuka via Lihat 2.5D.
             onSetuju = {
                 viewModel.konfirmasiIdentifikasi()
             },
-            onBatal = { viewModel.batalkanDialogSetuju2() }
+            onBatal = { viewModel.batalkanDialogSetuju2() },
+            // U5: jumlah + ganti spesies dari UiState/katalog.
+            jumlah = { viewModel.jumlahIdentifikasi(it) },
+            onUbahJumlah = { i, j -> viewModel.setJumlahIdentifikasi(i, j) },
+            kandidatGanti = viewModel.repository.getAllInternalPlants(),
+            onGantiSpesies = { i, p -> viewModel.gantiSpesiesIdentifikasi(i, p) }
         )
     }
 
@@ -1443,7 +1480,9 @@ fun QuotationSummaryViewEmbedded(
     onBrowseCatalog: () -> Unit = {},
     onRetryQuotation: () -> Unit = {},
     rabZonaTeks: List<String> = emptyList(),
-    onProposalSent: () -> Unit = {}
+    onProposalSent: () -> Unit = {},
+    // Lane 4: item RAB zona untuk seksi zona panel (default kosong = perilaku lama).
+    zoneItems: List<com.snsnursery.landscapein.ui.ai.RabZonaItem> = emptyList()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -1511,36 +1550,8 @@ fun QuotationSummaryViewEmbedded(
                 )
             }
             else -> {
-                Card(
-                    shape = RoundedCornerShape(AppCornerRadius),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = when {
-                                adaTentatifAi -> "ESTIMASI TENTATIF DESAIN AI:"
-                                isMitra -> "TOTAL ESTIMASI PROYEK (8 KOMPONEN):"
-                                else -> "ESTIMASI PAKET TAMAN:"
-                            },
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Rp ${String.format("%,d", quotation.grandTotal)}",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Luas lahan: ${String.format("%.1f", uiState.luasKalkulasiSqm)} m2, ${quotation.items.size} jenis tanaman, perkiraan ${quotation.estimatedDays} hari kerja",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
+                // Lane 4: satu panel untuk dua host (tab + sheet). Total,
+                // luas dua desimal, baris, opsi, dan zona dirender di panel.
                 if (quotation.pendingExternalItemsCount > 0) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
@@ -1559,84 +1570,19 @@ fun QuotationSummaryViewEmbedded(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("quotation_items_list"),
-                    verticalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    item {
-                        Text(
-                            text = if (isMitra) "Rincian tanaman dan elemen" else "Tanaman pilihan untuk taman Anda",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
-                    items(quotation.items) { item ->
-                        val labelTentatif = if (item.isAiTentative) ", estimasi tentatif AI" else ""
-                        com.snsnursery.landscapein.ui.quotation.QuotationItemRow(
-                            name = item.plant.commonName,
-                            detail = if (isMitra) {
-                                "${item.quantity} unit @ Rp ${String.format("%,d", item.unitPrice)} (${item.plant.botanicalName})$labelTentatif"
-                            } else {
-                                "${item.quantity} unit, perawatan ${item.plant.waterNeed.label.lowercase()}$labelTentatif"
-                            },
-                            priceText = if (item.isSourcingRequest) {
-                                "Menunggu harga admin"
-                            } else {
-                                "Rp ${String.format("%,d", item.subtotal)}"
-                            },
-                            isPending = item.isSourcingRequest
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                    }
-                    item {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (isMitra) "Pekerjaan dan material dasar (8 komponen)" else "Paket pengerjaan dan media tanam",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        com.snsnursery.landscapein.ui.quotation.QuotationOptionRow(
-                            title = "Jasa tanam dan perapihan",
-                            subtitle = if (isMitra) "Rp 45.000 / m2, garansi hidup 30 hari" else "Sudah termasuk penataan dan garansi 30 hari",
-                            cost = quotation.installationLaborCost,
-                            checked = uiState.includeInstallationLabor,
-                            onCheckedChange = onToggleLabor
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                        if (isMitra) {
-                            com.snsnursery.landscapein.ui.quotation.QuotationOptionRow(
-                                title = "Tanah subur dan kompos matang",
-                                subtitle = "Rp 35.000 / m2, tebal 5 sampai 8 cm",
-                                cost = quotation.soilAndCompostCost,
-                                checked = uiState.includeSoilCompost,
-                                onCheckedChange = onToggleSoil
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                            com.snsnursery.landscapein.ui.quotation.QuotationOptionRow(
-                                title = "Pasir dan lapisan drainase",
-                                subtitle = "Rp 25.000 / m2, ijuk dan pasir urug",
-                                cost = quotation.drainageLayerCost,
-                                checked = uiState.includeDrainageLayer,
-                                onCheckedChange = onToggleDrainage
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                        } else {
-                            val biayaMediaDanDrainase = quotation.soilAndCompostCost + quotation.drainageLayerCost
-                            com.snsnursery.landscapein.ui.quotation.QuotationItemRow(
-                                name = "Media tanam subur dan drainase",
-                                detail = "Paket dasar agar akar sehat dan tidak tergenang",
-                                priceText = "Rp ${String.format("%,d", biayaMediaDanDrainase)}",
-                                isPending = false
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                        }
-                    }
-                }
+                com.snsnursery.landscapein.ui.quotation.QuotationPanel(
+                    summary = quotation,
+                    luasSqm = uiState.luasKalkulasiSqm,
+                    isMitra = isMitra,
+                    includeInstallationLabor = uiState.includeInstallationLabor,
+                    includeSoilCompost = uiState.includeSoilCompost,
+                    includeDrainageLayer = uiState.includeDrainageLayer,
+                    onToggleLabor = onToggleLabor,
+                    onToggleSoilCompost = onToggleSoil,
+                    onToggleDrainage = onToggleDrainage,
+                    zoneItems = zoneItems,
+                    modifier = Modifier.weight(1f)
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
