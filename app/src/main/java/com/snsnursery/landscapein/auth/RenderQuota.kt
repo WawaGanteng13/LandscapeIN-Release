@@ -8,6 +8,12 @@ import java.util.TimeZone
 /**
  * Jatah render harian per pengguna (per [AppUser.uid]).
  *
+ * Lane 2 — Angka jatah BUKAN di sini: satu-satunya sumber kebenaran adalah
+ * [QuotaPolicy] (Starter 3/hari + 30/bulan, Pro 10/hari + 120/bulan).
+ * Objek ini hanya jembatan kompatibilitas: default batas = Starter, dan
+ * penanggalan lokal hanya untuk cache tampilan (ember resmi memakai jam
+ * server lewat [QuotaPolicy.tanggalHarianDariMillis]).
+ *
  * Murni logika JVM tanpa Android/Jaringan: kunci kuota = uid + tanggal
  * lokal ("yyyy-MM-dd"), reset otomatis tiap ganti hari karena tanggal
  * menjadi bagian kunci. Penyimpanan DataStore ada di
@@ -17,8 +23,11 @@ import java.util.TimeZone
  */
 object RenderQuota {
 
-    /** Batas default render per pengguna per hari (keputusan task login). */
-    const val BATAS_HARIAN_DEFAULT = 5
+    /**
+     * Batas default render per pengguna per hari = jatah Starter lane-2.
+     * Dipertahankan sebagai nama untuk kompatibilitas; NILAI dari QuotaPolicy.
+     */
+    val BATAS_HARIAN_DEFAULT: Int get() = QuotaPolicy.STARTER.harian
 
     /** Format tanggal kunci kuota: "yyyy-MM-dd" zona lokal perangkat. */
     fun tanggalDariMillis(sekarangMillis: Long): String {

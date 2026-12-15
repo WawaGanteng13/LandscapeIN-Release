@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,8 +63,9 @@ import com.snsnursery.landscapein.ai.render.RenderStyleTemplates
 import com.snsnursery.landscapein.ai.render.RenderUiState
 import com.snsnursery.landscapein.ai.render.keUiState
 import com.snsnursery.landscapein.auth.IzinRender
-import com.snsnursery.landscapein.auth.RenderQuota
+import com.snsnursery.landscapein.auth.QuotaPolicy
 import com.snsnursery.landscapein.auth.RenderQuotaGate
+import com.snsnursery.landscapein.auth.TierKuota
 import com.snsnursery.landscapein.data.prefs.UserPrefsRepository
 import com.snsnursery.landscapein.data.repository.SnsNurseryRepository
 import com.snsnursery.landscapein.ui.LandscapeUiState
@@ -284,6 +286,17 @@ private fun RenderPratinjauSection(
     var menuTerbuka by remember { mutableStateOf(false) }
     var fotoLahanTerakhir by remember { mutableStateOf<Uri?>(null) }
     var jobRender by remember { mutableStateOf<Job?>(null) }
+    // Lane 2: sisa terakhir untuk dialog upgrade (fail-closed hanya tampil sisa + dialog).
+    var sisaHarianTerakhir by remember { mutableStateOf(QuotaPolicy.STARTER.harian) }
+    var sisaBulananTerakhir by remember { mutableStateOf(QuotaPolicy.STARTER.bulanan) }
+    var tierTerakhir by remember { mutableStateOf(TierKuota.STARTER) }
+    var tampilkanDialogKuota by remember { mutableStateOf(false) }
+    // Lane 2: nomor CS untuk tombol Hubungi Admin (default fallback, bukan hardcoded alur).
+    var csNumber by remember { mutableStateOf(UserPrefsRepository.DEFAULT_CS_WHATSAPP) }
+    LaunchedEffect(prefsKuota) {
+        csNumber = runCatching { prefsKuota?.csWhatsappNumber?.first() }.getOrNull()
+            ?: UserPrefsRepository.DEFAULT_CS_WHATSAPP
+    }
 
     suspend fun izinDanCatat(): Pair<IzinRender, suspend () -> Unit> {
         val prefs = prefsKuota
@@ -291,14 +304,25 @@ private fun RenderPratinjauSection(
         return try {
             val akses = prefs.authUser.first()
             val uid = akses?.uid.orEmpty()
-            val terpakai = prefs.renderTerpakai(uid)
+            val tier = prefs.tierKuotaAktif()
+            val terpakaiHarian = prefs.renderTerpakai(uid, tier = tier)
+            val terpakaiBulanan = prefs.renderTerpakaiBulanan(uid, prefs.bulanBerjalan(), tier)
+            sisaHarianTerakhir = QuotaPolicy.sisaHarian(terpakaiHarian, tier)
+            sisaBulananTerakhir = QuotaPolicy.sisaBulanan(terpakaiBulanan, tier)
+            tierTerakhir = tier
             IzinRender(
-                diizinkan = RenderQuota.bolehRender(terpakai),
-                pesanHabis = RenderQuota.pesanHabis(akses?.displayName.orEmpty()),
-                sisa = RenderQuota.sisa(terpakai)
-            ) to { prefs.catatRender(uid) }
+                diizinkan = QuotaPolicy.bolehRender(terpakaiHarian, terpakaiBulanan, tier),
+                pesanHabis = QuotaPolicy.pesanHabis(akses?.displayName.orEmpty(), tier),
+                sisa = sisaHarianTerakhir
+            ) to { prefs.catatRender(uid, tier = tier) }
         } catch (t: java.io.IOException) {
-            IzinRender(diizinkan = true, sisa = Int.MAX_VALUE) to {}
+            // Lane 2 fail-closed: penyimpanan tak terbaca = render ditahan.
+            IzinRender(
+                diizinkan = false,
+                pesanHabis = "Jatah render tak dapat diperiksa offline. " +
+                    "Sambungkan internet lalu coba lagi.",
+                sisa = 0
+            ) to {}
         }
     }
 
@@ -664,6 +688,34 @@ private fun RenderPratinjauSection(
                     message = status.pesan,
                     onRetry = { jalankanRender() }
                 )
+                // Lane 2 fail-closed: hanya tampil sisa + dialog upgrade.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = { tampilkanDialogKuota = true },
+                        modifier = Modifier.testTag("kuota_btn_upgrade")
+                    ) {
+                        Text("Lihat Sisa & Upgrade", fontSize = 12.sp)
+                    }
+                }
+                if (tampilkanDialogKuota) {
+                    com.snsnursery.landscapein.ui.quota.DialogUpgradeKuota(
+                        tier = tierTerakhir,
+                        sisaHarian = sisaHarianTerakhir,
+                        sisaBulanan = sisaBulananTerakhir,
+                        onTutup = { tampilkanDialogKuota = false },
+                        onHubungiAdmin = {
+                            tampilkanDialogKuota = false
+                            WhatsappHelper.openWhatsappConsult(
+                                konteks,
+                                csNumber,
+                                "Halo admin SNS Nursery, saya ingin upgrade kuota render ke Pro."
+                            )
+                        }
+                    )
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
             }
         }

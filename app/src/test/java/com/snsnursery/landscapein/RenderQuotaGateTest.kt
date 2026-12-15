@@ -6,6 +6,7 @@ import com.snsnursery.landscapein.ai.render.AiRenderBackend
 import com.snsnursery.landscapein.ai.render.RenderRequest
 import com.snsnursery.landscapein.ai.render.RenderResult
 import com.snsnursery.landscapein.auth.IzinRender
+import com.snsnursery.landscapein.auth.QuotaPolicy
 import com.snsnursery.landscapein.auth.RenderQuota
 import com.snsnursery.landscapein.auth.RenderQuotaGate
 import com.snsnursery.landscapein.data.repository.SnsNurseryRepository
@@ -49,7 +50,7 @@ class RenderQuotaGateTest {
     private fun izin(boleh: Boolean) = IzinRender(
         diizinkan = boleh,
         pesanHabis = RenderQuota.pesanHabis("Wawa"),
-        sisa = if (boleh) 5 else 0
+        sisa = if (boleh) QuotaPolicy.STARTER.harian else 0
     )
 
     @Test

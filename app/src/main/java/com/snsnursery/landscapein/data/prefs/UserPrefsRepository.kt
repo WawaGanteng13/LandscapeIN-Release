@@ -10,7 +10,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.snsnursery.landscapein.auth.AppUser
+import com.snsnursery.landscapein.auth.QuotaPolicy
 import com.snsnursery.landscapein.auth.RenderQuota
+import com.snsnursery.landscapein.auth.TierKuota
 import com.snsnursery.landscapein.data.model.ExperienceMode
 import com.snsnursery.landscapein.data.model.UserRole
 import kotlinx.coroutines.flow.Flow
@@ -122,7 +124,7 @@ class UserPrefsRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    // ---- Jatah render harian per uid (lokal, reset otomatis harian) ----
+    // ---- Jatah render per uid (lokal, reset otomatis harian) ----
 
     /**
      * Hasil pencatatan satu render berhasil: hitungan terbaru + sisa hari ini.
@@ -136,44 +138,71 @@ class UserPrefsRepository(private val dataStore: DataStore<Preferences>) {
 
     /**
      * Baca hitungan render [uid] pada [tanggal] ("yyyy-MM-dd"). Kunci unik
-     * per pengguna per hari: reset harian otomatis, isolasi antar pengguna.
+     * per pengguna per hari per tier: reset harian otomatis, isolasi antar
+     * pengguna dan antar tier. Lane 2: batas default = Starter via QuotaPolicy.
      */
     suspend fun renderTerpakai(
         uid: String,
         tanggal: String = RenderQuota.tanggalHariIni(),
-        batas: Int = RenderQuota.BATAS_HARIAN_DEFAULT
+        batas: Int = RenderQuota.BATAS_HARIAN_DEFAULT,
+        tier: TierKuota = TierKuota.STARTER
     ): Int {
-        val kunci = intPreferencesKey(RenderQuota.kunciKuota(uid, tanggal))
+        val kunci = intPreferencesKey(QuotaPolicy.kunciHarian(uid, tanggal, tier))
         return dataStore.data.map { it[kunci] ?: 0 }.first()
             .coerceAtLeast(0).coerceAtMost(batas.coerceAtLeast(0))
     }
 
     /**
-     * Catat satu render berhasil untuk [uid] pada [tanggal] secara atomik.
-     * Bila sudah di batas, hitungan TIDAK ditambah ([diizinkan] = false).
+     * Lane 2 — baca hitungan BULANAN [uid] pada [bulan] ("yyyy-MM") per tier.
+     * Ember resmi dihitung server dari jam server; cache lokal ini hanya
+     * untuk tampilan sisa saat proxy tak terjangkau (tetap fail-closed:
+     * tak-terjangkau = ditolak, bukan diloloskan).
+     */
+    suspend fun renderTerpakaiBulanan(
+        uid: String,
+        bulan: String,
+        tier: TierKuota = TierKuota.STARTER
+    ): Int {
+        val kunci = intPreferencesKey(QuotaPolicy.kunciBulanan(uid, bulan, tier))
+        val batas = QuotaPolicy.batasUntuk(tier).bulanan
+        return dataStore.data.map { it[kunci] ?: 0 }.first()
+            .coerceAtLeast(0).coerceAtMost(batas.coerceAtLeast(0))
+    }
+
+    /**
+     * Catat satu render berhasil untuk [uid]: tambah SATU ke ember harian
+     * [tanggal] DAN ember bulanan [bulan] dalam satu edit atomik.
+     * Bila salah satu sudah di batas, hitungan TIDAK ditambah
+     * ([diizinkan] = false).
      */
     suspend fun catatRender(
         uid: String,
         tanggal: String = RenderQuota.tanggalHariIni(),
-        batas: Int = RenderQuota.BATAS_HARIAN_DEFAULT
+        tier: TierKuota = TierKuota.STARTER,
+        bulan: String = bulanBerjalan()
     ): HasilCatatRender {
-        val aman = batas.coerceAtLeast(0)
-        val kunci = intPreferencesKey(RenderQuota.kunciKuota(uid, tanggal))
-        var hasil = HasilCatatRender(terpakai = 0, sisa = aman, diizinkan = false)
+        val batasTier = QuotaPolicy.batasUntuk(tier)
+        val amanHarian = batasTier.harian.coerceAtLeast(0)
+        val amanBulanan = batasTier.bulanan.coerceAtLeast(0)
+        val kunciHarian = intPreferencesKey(QuotaPolicy.kunciHarian(uid, tanggal, tier))
+        val kunciBulanan = intPreferencesKey(QuotaPolicy.kunciBulanan(uid, bulan, tier))
+        var hasil = HasilCatatRender(terpakai = 0, sisa = amanHarian, diizinkan = false)
         dataStore.edit { prefs ->
-            val kini = (prefs[kunci] ?: 0).coerceAtLeast(0)
-            if (kini < aman) {
-                val baru = kini + 1
-                prefs[kunci] = baru
+            val kiniHarian = (prefs[kunciHarian] ?: 0).coerceAtLeast(0)
+            val kiniBulanan = (prefs[kunciBulanan] ?: 0).coerceAtLeast(0)
+            if (kiniHarian < amanHarian && kiniBulanan < amanBulanan) {
+                val baruHarian = kiniHarian + 1
+                prefs[kunciHarian] = baruHarian
+                prefs[kunciBulanan] = kiniBulanan + 1
                 hasil = HasilCatatRender(
-                    terpakai = baru,
-                    sisa = RenderQuota.sisa(baru, aman),
+                    terpakai = baruHarian,
+                    sisa = QuotaPolicy.sisaHarian(baruHarian, tier),
                     diizinkan = true
                 )
             } else {
                 hasil = HasilCatatRender(
-                    terpakai = kini.coerceAtMost(aman),
-                    sisa = 0,
+                    terpakai = kiniHarian.coerceAtMost(amanHarian),
+                    sisa = QuotaPolicy.sisaHarian(kiniHarian, tier),
                     diizinkan = false
                 )
             }
@@ -241,8 +270,26 @@ class UserPrefsRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    companion object {
-        const val STORE_NAME = "sns_settings"
+    /** Bulan kalender lokal "yyyy-MM" untuk cache bulanan (ember resmi ikut jam server). */
+    fun bulanBerjalan(): String {
+        val format = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US)
+        format.timeZone = java.util.TimeZone.getDefault()
+        return format.format(java.util.Date())
+    }
+
+    /**
+     * Lane 2 — tier kuota aktif dari tenant aktif lane-1 (GRATIS = Starter).
+     * Tenant tak-terdaftar = Starter (fail-closed ke batas terkecil).
+     */
+    suspend fun tierKuotaAktif(): TierKuota {
+        val tenantId = activeTenantId.first()
+        val tier = runCatching {
+            com.snsnursery.landscapein.data.tenant.TenantRegistry.ambil(tenantId)?.tier
+        }.getOrNull() ?: com.snsnursery.landscapein.data.tenant.TierTenant.GRATIS
+        return QuotaPolicy.tierUntukTenant(tier)
+    }
+
+    companion object {        const val STORE_NAME = "sns_settings"
         const val DEFAULT_ROLE_NAME = "CLIENT"
         const val DEFAULT_AREA_SQM = 8.5f
         const val DEFAULT_CS_WHATSAPP = "6281977358208"

@@ -20,12 +20,13 @@ import kotlin.random.Random
  * build rilis dan jangan jadikan fallback diam-diam.
  *
  * @param sisaKuotaAwal berapa kali render diizinkan sebelum [RenderResult.KuotaHabis].
+ *   Default = jatah harian Pro lane-2 ([QuotaPolicy.PRO]) agar sejajar single source.
  * @param rentangLatensiMs rentang tiruan latensi jaringan per render.
  * @param penundaLatensi titik injeksi jeda (test mengoper lambda perekam/no-op).
  * @param acak sumber acak latensi (test boleh mengoper [Random] berseed).
  */
 class MockAiRenderBackend(
-    sisaKuotaAwal: Int = 10,
+    sisaKuotaAwal: Int = com.snsnursery.landscapein.auth.QuotaPolicy.PRO.harian,
     private val rentangLatensiMs: LongRange = 2_000L..4_000L,
     private val penundaLatensi: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
     private val acak: Random = Random.Default
