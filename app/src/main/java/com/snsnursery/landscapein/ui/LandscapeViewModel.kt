@@ -758,10 +758,13 @@ class LandscapeViewModel(
         // id demo di sini: lingkup ditentukan pemanggil/pabrik.
         val fotoPath = if (type == "custom" && customUri != null) {
             val penyalin = penyalinFoto
-            if (penyalin == null) null else
-            runCatching {
-                penyalin(_uiState.value.proyekAktifId, android.net.Uri.parse(customUri))
-            }.getOrNull()
+            if (penyalin == null) {
+                null
+            } else {
+                runCatching {
+                    penyalin(_uiState.value.proyekAktifId, android.net.Uri.parse(customUri))
+                }.getOrNull()
+            }
         } else null
         // U3: ganti foto lahan mengulang alur render-dulu dari awal.
         savedStateHandle[SS_APPROVED] = false
