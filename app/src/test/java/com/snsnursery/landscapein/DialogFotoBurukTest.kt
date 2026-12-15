@@ -65,12 +65,13 @@ class DialogFotoBurukTest {
     }
 
     @Test
-    fun `dialog orang tampil pesan ambil ulang foto lahan saja`() {
+    fun `dialog orang tanpa override, tawarkan ambil ulang dan remediasi`() {
         tampilkan(hasil = FotoCheck.Hasil(false, FotoCheck.Alasan.ADA_ORANG))
 
         compose.onNodeWithTag("dialog_foto_buruk").assertIsDisplayed()
-        compose.onNodeWithText("orang", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Minta orang menjauh", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("foto_buruk_ulang_btn").assertIsDisplayed()
-        compose.onNodeWithTag("foto_buruk_pakai_btn").assertIsDisplayed()
+        compose.onNodeWithTag("foto_buruk_pakai_btn").assertDoesNotExist()
+        compose.onNodeWithTag("foto_buruk_remediasi").assertIsDisplayed()
     }
 }

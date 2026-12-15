@@ -115,7 +115,10 @@ object FotoCheck {
     /**
      * Bungkus tipis Android: kecilkan ke maks 64px (hemat CPU) untuk
      * statistik, lalu deteksi wajah terpisah di bitmap 320px.
-     * Logika keputusan tetap di [nilaiDariPiksel] yang teruji.
+     * Fail-closed: orang selalu dilaporkan sebagai ADA_ORANG (tak pernah
+     * diturunkan ke alasan kualitas yang bisa dioverride), dan deteksi
+     * yang gagal dilaporkan sebagai DATA_TIDAK_VALID (ditolak, tanpa
+     * override). Logika angka tetap di [nilaiDariPiksel] yang teruji.
      */
     fun ukurDariBitmap(bitmap: Bitmap, sisiMaks: Int = 64): Hasil {
         if (bitmap.width < 3 || bitmap.height < 3) return Hasil(false, Alasan.DATA_TIDAK_VALID)
@@ -133,18 +136,36 @@ object FotoCheck {
         val piksel = IntArray(kecil.width * kecil.height)
         kecil.getPixels(piksel, 0, kecil.width, 0, 0, kecil.width, kecil.height)
         if (kecil !== bitmap) kecil.recycle()
-        val adaOrang = adaWajah(bitmap)
-        return nilaiDariPiksel(piksel, kecil.width, kecil.height, adaOrang)
+        return when (adaWajah(bitmap)) {
+            is HasilDeteksi.TakDiketahui -> Hasil(false, Alasan.DATA_TIDAK_VALID)
+            is HasilDeteksi.Berorang -> Hasil(false, Alasan.ADA_ORANG)
+            is HasilDeteksi.Bersih -> nilaiDariPiksel(piksel, kecil.width, kecil.height, adaOrang = false)
+        }
+    }
+
+    /**
+     * Hasil deteksi wajah fail-closed: tak ada varian "tidak ada orang"
+     * untuk kasus gagal; galat berarti status orang tak diketahui.
+     */
+    sealed interface HasilDeteksi {
+        /** Terverifikasi tanpa wajah/orang. */
+        data object Bersih : HasilDeteksi
+
+        /** Terverifikasi ada wajah/orang. */
+        data object Berorang : HasilDeteksi
+
+        /** Deteksi gagal (salinan gagal, API melempar, luring): tolak. */
+        data class TakDiketahui(val penyebab: String = "") : HasilDeteksi
     }
 
     /**
      * Deteksi wajah on-device tanpa dependensi baru via
-     * android.media.FaceDetector. Gagal aman: detektor butuh RGB_565,
-     * bila salin gagal atau API melempar, anggap tidak ada orang
-     * daripada memblokir foto valid.
+     * android.media.FaceDetector. Fail-closed: bila salin gagal atau API
+     * melempar, kembalikan [HasilDeteksi.TakDiketahui] (ditolak sebagai
+     * DATA_TIDAK_VALID) dan JANGAN pernah menganggap tidak ada orang.
      */
-    fun adaWajah(bitmap: Bitmap): Boolean {
-        return runCatching {
+    fun adaWajah(bitmap: Bitmap): HasilDeteksi {
+        return try {
             val skala = minOf(1f, WAJAH_SISI_MAKS.toFloat() / maxOf(bitmap.width, bitmap.height))
             val wajah = if (skala >= 1f) {
                 bitmap.copy(Bitmap.Config.RGB_565, false)
@@ -158,11 +179,16 @@ object FotoCheck {
                 val salinan = kecil.copy(Bitmap.Config.RGB_565, false)
                 kecil.recycle()
                 salinan
-            } ?: return false
-            val detektor = FaceDetector(wajah.width, wajah.height, 3)
-            val temuan = detektor.findFaces(wajah, arrayOfNulls(3))
-            wajah.recycle()
-            temuan > 0
-        }.getOrDefault(false)
+            } ?: return HasilDeteksi.TakDiketahui("salinan")
+            val temuan = try {
+                val detektor = FaceDetector(wajah.width, wajah.height, 3)
+                detektor.findFaces(wajah, arrayOfNulls(3))
+            } finally {
+                wajah.recycle()
+            }
+            if (temuan > 0) HasilDeteksi.Berorang else HasilDeteksi.Bersih
+        } catch (_: Exception) {
+            HasilDeteksi.TakDiketahui("galat")
+        }
     }
 }

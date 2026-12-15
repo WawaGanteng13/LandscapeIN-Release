@@ -1,5 +1,8 @@
 package com.snsnursery.landscapein.ui.camera
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -8,13 +11,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.snsnursery.landscapein.ui.ai.FotoCheck
+import com.snsnursery.landscapein.ui.ai.PeoplePhotoGate
 
 /**
- * Fase 2 gerbang foto: dialog jujur saat foto ditolak kualitasnya.
- * Ambil ulang kembali ke kamera; Pakai saja menerima apa adanya.
- * Bahasa Indonesia, tanpa em-dash.
+ * Lane 3 gerbang foto fail-closed: dialog jujur saat foto ditolak.
+ *
+ * Override "Pakai saja" HANYA untuk cacat kualitas (gelap, datar, buram).
+ * Untuk orang dan gagal-deteksi tidak ada override: penggantinya arahan
+ * blur/crop/ambil ulang. Bahasa Indonesia, tanpa em-dash.
  */
 @Composable
 fun DialogFotoBuruk(
@@ -23,6 +30,7 @@ fun DialogFotoBuruk(
     onPakaiSaja: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bisaOverride = PeoplePhotoGate.bolehOverride(hasil.alasan)
     AlertDialog(
         onDismissRequest = onAmbilUlang,
         confirmButton = {
@@ -33,13 +41,17 @@ fun DialogFotoBuruk(
                 Text("Ambil ulang", fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = {
-            TextButton(
-                onClick = onPakaiSaja,
-                modifier = Modifier.testTag("foto_buruk_pakai_btn")
-            ) {
-                Text("Pakai saja", fontSize = 14.sp)
+        dismissButton = if (bisaOverride) {
+            {
+                TextButton(
+                    onClick = onPakaiSaja,
+                    modifier = Modifier.testTag("foto_buruk_pakai_btn")
+                ) {
+                    Text("Pakai saja", fontSize = 14.sp)
+                }
             }
+        } else {
+            null
         },
         title = {
             Text(
@@ -50,11 +62,23 @@ fun DialogFotoBuruk(
             )
         },
         text = {
-            Text(
-                text = FotoCheck.pesan(hasil),
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column {
+                Text(
+                    text = FotoCheck.pesan(hasil),
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!bisaOverride) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Alternatif: blur atau crop bagian orang, " +
+                            "lalu pilih foto lagi.",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("foto_buruk_remediasi")
+                    )
+                }
+            }
         },
         modifier = modifier.testTag("dialog_foto_buruk")
     )
